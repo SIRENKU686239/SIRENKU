@@ -112,6 +112,28 @@ function matchItem(text,IT){
   const codes=text.match(/\b\d{6}\b/g)||[];
   for(const cd of codes){const m=IT.filter(i=>i.last===cd);if(m.length===1)return {k:m[0].k,tok:cd}}
   return null}
+// Lampiran SPP (COA 16 segmen SAKTI): baris "akun.program.RO" lalu baris "No Ro.Komp.Subkomp.Item-Uraian Nilai"
+function parseSpp(lines,fd){
+  const L=S.items,IT=new Set(L.map(i=>i.k));
+  let ak='',pg='',ro='',dd=null,no='',mx=0;const out=[];
+  const val=x=>parseFloat(x.replace(/\./g,'').replace(',','.'));
+  for(const l of lines){
+    const f=l.map(c=>c.t).join(' ').replace(/\s+/g,' ').trim();let m;
+    if(!dd&&(m=f.match(/Tanggal\s*:\s*(.+)/i))){const x=findDate(m[1]);if(x)dd=x.d}
+    if(!no&&(m=f.match(/Nomor\s*SPP\s*:\s*(\S+)/i)))no=m[1];
+    if(m=f.match(/\d{6}\.\d{3}\.(\d{6})\.(\d{3})(\d{2})([A-Z]{2})\.(\d{4})([A-Z]{3})\./)){ak=m[1];pg=m[2]+'.'+m[3]+'.'+m[4];ro=m[5]+'.'+m[6];continue}
+    if(m=f.match(/^Jumlah\s+(\d{1,3}(?:\.\d{3})*,\d{2})$/i)){mx=Math.max(mx,val(m[1]));continue}
+    if(!ak)continue;
+    if(m=f.match(/^\d+\s+(\d{3})\.(\d{3})\.([0-9A-Z]{2})\.\d{6}\s*-\s*(.+?)\s+(\d{1,3}(?:\.\d{3})*,\d{2})$/)){
+      const sub=m[3].replace(/^0+/,'')||m[3];
+      let k=[pg,ro,m[1]+'.'+m[2],sub,ak].join('.');
+      if(!IT.has(k)){const c=L.filter(i=>i.k.startsWith(pg+'.'+ro+'.')&&i.k.endsWith('.'+ak)&&i.k.split('.').slice(-2)[0]===sub);
+        if(c.length===1)k=c[0].k}
+      out.push({on:false,d:dd||fd,k,n:m[4].trim()+(no?' — SPP '+no:''),a:Math.round(val(m[5])),nd:!dd})}}
+  if(!out.length)return null;
+  const ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));
+  out.forEach(r=>{r.on=IT.has(r.k)&&!ds.has(r.d+'|'+r.k+'|'+r.a)});
+  return {rows:out,total:Math.round(mx)}}
 function parseTrxLines(lines,fd){
   const IT=S.items.map(i=>{const g=i.k.split('.'),tl=[];for(let n=g.length;n>=2;n--)tl.push({n,s:g.slice(-n).join('.')});return {k:i.k,last:g[g.length-1],tl}});
   const acc=new Set(IT.map(x=>x.last)),out=[];let hx=null;
@@ -148,11 +170,11 @@ function bindT(){const f=$('tfi');if(!f)return;
     r.onload=async e=>{try{
       if(!window.pdfjsLib)throw new Error('Pembaca PDF belum termuat. Periksa koneksi internet lalu muat ulang.');
       const L=await pdfLines(e.target.result);
-      const rows=parseTrxLines(L,$('tfd').value||cut);
+      const fd0=$('tfd').value||cut,sp=parseSpp(L,fd0),rows=sp?sp.rows:parseTrxLines(L,fd0);
       if(!rows.length){
         const smp=L.slice(0,6).map(l=>l.map(c=>c.t).join(' | ').slice(0,110)).join('\n');
         throw new Error('Tidak ada baris transaksi yang terbaca.'+(L.length?'\n\nBaris teks terbaca: '+L.length+'. Contoh 6 baris pertama:\n'+smp+'\n\nKirim contoh ini agar format PDF bisa disesuaikan.':'\n\nPDF tidak berisi teks (kemungkinan hasil scan).'))}
-      tp={name:file.name,rows}}catch(x){tp=null;alert(x.message)}draw()};
+      tp={name:file.name,rows,total:sp?sp.total:0}}catch(x){tp=null;alert(x.message)}draw()};
     r.readAsArrayBuffer(file)}}
 function tstat(r,ik,ds){
   if(!ik.has(r.k))return '<span class="wr">❓ pilih kode item</span>';
@@ -162,7 +184,7 @@ function tsum(){if(!tp)return;
   const ik=new Set(S.items.map(i=>i.k)),ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));let n=0,s=0,u=0;
   tp.rows.forEach((r,i)=>{const e=$('ts'+i);if(e)e.innerHTML=tstat(r,ik,ds)+(r.nd?' <span class="mu">(tanggal cadangan)</span>':'');
     if(r.on&&ik.has(r.k)){n++;s+=r.a}if(!ik.has(r.k))u++});
-  const el=$('tsum');if(el)el.innerHTML=`${tp.rows.length} baris terbaca — <b class="ok">${n} dipilih (${rp(s)})</b>${u?`, <b class="wr">${u} belum ada kode item</b>`:''}.`}
+  const el=$('tsum');if(el)el.innerHTML=`${tp.rows.length} baris terbaca — <b class="ok">${n} dipilih (${rp(s)})</b>${u?`, <b class="wr">${u} belum ada kode item</b>`:''}.`+(tp.total?(()=>{const t=tp.rows.reduce((x,r)=>x+r.a,0);return t===tp.total?` <span class="ok">✓ total sesuai PDF (${rp(tp.total)})</span>`:` <span class="er">⚠ total baris ${rp(t)} ≠ total PDF ${rp(tp.total)}</span>`})():'')}
 function tpView(){
   let h=`<div class="card"><h2>📄 Impor transaksi dari PDF</h2><p class="mu">Tiap baris transaksi di PDF perlu memuat tanggal, kode item (lengkap atau sebagian, mis. 994.001.A.511111), dan jumlah. Baris yang kodenya belum cocok bisa dipilih sendiri di pratinjau. PDF harus berisi teks (bukan hasil scan).</p>
   <div class="f"><label>Tanggal cadangan (bila tak terbaca)<input type="date" id="tfd" value="${cut}"></label><label>Berkas PDF<input type="file" id="tfi" accept=".pdf"></label></div></div>`;
