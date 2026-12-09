@@ -110,7 +110,7 @@ function parseDipa(lines,name){
   for(const l of lines){
     const f=l[0].t;
     if(/^ALOKASI/i.test(f)){const a=l.slice(1).map(c=>c.t).filter(t=>AMT.test(t));if(a.length)alok=idr(a[a.length-1]);continue}
-    if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f.split('.')[2];ro=komp=sub='';continue}
+    if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f;ro=komp=sub='';continue}
     if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;komp=sub='';continue}
     const ai=l.map(c=>AMT.test(c.t)).lastIndexOf(true);
     if(ai<1)continue;
@@ -151,8 +151,8 @@ function parseRows(A2,name){
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v7 (kode program WA/CQ ikut dalam kode item)</p>
-  <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
+  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v8 (kode program lengkap, mis. 115.01.WA, ikut dalam kode item)</p>
+  <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. 115.01.WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
