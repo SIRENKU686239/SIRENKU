@@ -19,7 +19,7 @@ addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;if(user)draw(
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 A.install=async()=>{dp.prompt();await dp.userChoice;dp=null;draw()};
 function installBtn(){if(standalone)return'';
-  if(dp)return '<button class="btn p" onclick="A.install()">⬇ Pasang aplikasi</button>';
+  if(dp)return '<button class="btn p" onclick="A.install()">📲 Pasang aplikasi</button>';
   if(/iphone|ipad|ipod/i.test(navigator.userAgent))return '<span class="mu">iPhone: Safari → Bagikan → Tambah ke Layar Utama</span>';
   return ''}
 
@@ -33,18 +33,18 @@ onAuthStateChanged(auth,u=>{
 });
 
 function login(msg=''){
-  $('app').innerHTML=`<div class="card login"><h1>📊 Monitoring Anggaran</h1><p class="mu">Masuk dengan akun yang dibuat admin.</p>
+  $('app').innerHTML=`<div class="card login"><img src="icon-192.png" alt=""><h1>SIRENKU</h1><p class="mu">Monitoring Anggaran 🏛️<br>Masuk dengan akun yang dibuat admin.</p>
   <input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Kata sandi">
-  <button class="btn p" onclick="A.login()">Masuk</button><p class="er">${esc(msg)}</p></div>`}
+  <button class="btn p" onclick="A.login()">🔐 Masuk</button><p class="er">${esc(msg)}</p></div>`}
 A.login=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value,$('pw').value)}catch(e){login('Email atau kata sandi salah.')}};
 
 function draw(){
   if(!user)return;
-  const T=[['ring','Ringkasan'],['trx','Transaksi'],['imp','Impor RAB / FA Detail'],['rev','Riwayat Revisi']];
-  $('app').innerHTML=`<div class="top"><h1>📊 Monitoring Anggaran</h1><div class="f">
-  <label>Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>
-  ${installBtn()}<span class="mu">${esc(user.email)}</span><button class="btn" onclick="A.out()">Keluar</button></div></div>
-  <div class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')">${t[1]}</button>`).join('')}</div>
+  const T=[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];
+  $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
+  <label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>
+  ${installBtn()}<span class="usr">👤 ${esc(user.email)}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
+  <nav class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')"><span class="ti">${t[2]}</span>${t[1]}</button>`).join('')}</nav>
   <div id="main">${{ring:vRing,trx:vTrx,imp:vImp,rev:vRev}[tab]()}</div>`;
   $('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring')drawTbl();
@@ -53,31 +53,33 @@ A.go=t=>{tab=t;draw()};A.out=()=>signOut(auth);
 
 function vRing(){
   const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
-  if(!S.items.length)return `<div class="card"><h2>Belum ada data pagu</h2><p class="mu">Impor file RAB Excel atau FA Detail SAKTI di tab “Impor”.</p></div>`;
-  return `<div class="g card"><div><div class="k">Pagu anggaran</div><div class="v">${rp(P)}</div></div>
-  <div><div class="k">Realisasi s.d. ${cut}</div><div class="v">${rp(T)}</div></div>
-  <div><div class="k">Sisa anggaran</div><div class="v ${P-T<0?'er':'ok'}">${rp(P-T)}</div></div>
-  <div><div class="k">Serapan</div><div class="v">${pct(T,P).toFixed(2)}%</div><div class="bar"><i style="width:${Math.min(100,pct(T,P))}%"></i></div></div></div>
-  <div class="card"><div class="top"><h2>Rincian per item</h2><input id="q" placeholder="Cari kode / uraian…" value="${esc(q)}"></div><div class="sc" id="tbl"></div></div>`}
+  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Celengan masih kosong</h2><p class="mu">Belum ada data pagu. Impor file RAB Excel atau FA Detail SAKTI di menu “Impor RAB / FA Detail”.</p><button class="btn p" onclick="A.go('imp')">📥 Buka menu impor</button></div>`;
+  const sisa=P-T,sp=pct(T,P);
+  return `<div class="stats">
+  <div class="st s1"><span class="ic">💰</span><div class="k">Pagu anggaran</div><div class="v">${rp(P)}</div></div>
+  <div class="st s2"><span class="ic">🧾</span><div class="k">Realisasi s.d. ${cut}</div><div class="v">${rp(T)}</div></div>
+  <div class="st s3 ${sisa<0?'neg':''}"><span class="ic">${sisa<0?'🚨':'🐷'}</span><div class="k">Sisa anggaran</div><div class="v ${sisa<0?'er':'ok'}">${rp(sisa)}</div></div>
+  <div class="st s4"><span class="ic">📈</span><div class="k">Serapan</div><div class="v">${sp.toFixed(2)}%</div><div class="bar ${sp>100?'over':''}"><i style="width:${Math.min(100,sp)}%"></i></div></div></div>
+  <div class="card"><div class="top"><h2>📋 Rincian per item</h2><input id="q" placeholder="🔍 Cari kode / uraian…" value="${esc(q)}"></div><div class="sc" id="tbl"></div></div>`}
 function drawTbl(){
   const R=real(),el=$('tbl');$('q').oninput=e=>{q=e.target.value;drawTbl()};
   const rows=S.items.filter(i=>(i.k+i.u).toLowerCase().includes(q.toLowerCase()));
   el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu</th><th class="r">Realisasi</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
-  rows.map(i=>{const r=R[i.k]||0,s=i.p-r;return `<tr><td class="code">${esc(i.k)}</td><td>${esc(i.u)}</td><td class="r">${rp(i.p)}</td><td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r">${pct(r,i.p).toFixed(1)}%</td></tr>`}).join('')+'</table>'}
+  rows.map(i=>{const r=R[i.k]||0,s=i.p-r;return `<tr><td class="code">${esc(i.k)}</td><td>${esc(i.u)}</td><td class="r">${rp(i.p)}</td><td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`}).join('')+'</table>'}
 
 function vTrx(){
   const opts=S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
   const l=[...S.trx].sort((a,b)=>b.d.localeCompare(a.d)),m=Object.fromEntries(S.items.map(i=>[i.k,i.u]));
   const tot=l.filter(t=>t.d<=cut).reduce((s,t)=>s+t.a,0);
-  return `<div class="card"><h2>Tambah transaksi realisasi</h2><div class="f">
+  return `<div class="card"><h2>✍️ Tambah transaksi realisasi</h2><div class="f">
   <label>Tanggal<input type="date" id="td" value="${cut}"></label>
   <label>Item anggaran<select id="tk">${opts}</select></label>
   <label>Keterangan<input id="tn" placeholder="Uraian transaksi"></label>
   <label>Jumlah (Rp)<input id="ta" type="number" min="0"></label>
-  <button class="btn p" onclick="A.add()">Simpan</button></div></div>
-  <div class="card"><h2>Riwayat transaksi <span class="mu">(total s.d. ${cut}: ${rp(tot)})</span></h2><div class="sc"><table>
+  <button class="btn p" onclick="A.add()">💾 Simpan</button></div></div>
+  <div class="card"><h2>🧾 Riwayat transaksi <span class="chip">total s.d. ${cut}: ${rp(tot)}</span></h2><div class="sc"><table>
   <tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>`+
-  (l.map(t=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}</td><td class="r">${rp(t.a)}</td><td><button class="btn d" onclick="A.del('${t.id}')">Hapus</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">Belum ada transaksi.</td></tr>')+'</table></div></div>'}
+  (l.map(t=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}</td><td class="r">${rp(t.a)}</td><td><button class="btn d" onclick="A.del('${t.id}')">🗑️ Hapus</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</td></tr>')+'</table></div></div>'}
 A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
   try{await addDoc(collection(db,'trx'),{d,k,n:$('tn').value,a,by:user.email,ts:serverTimestamp()})}catch(e){alert(e.message)}};
@@ -151,16 +153,16 @@ function parseRows(A2,name){
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v8 (kode program lengkap, mis. 115.01.WA, ikut dalam kode item)</p>
+  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v8 (kode program lengkap, mis. 115.01.WA, ikut dalam kode item)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. 115.01.WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
     pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++});
-    h+=`<div class="card"><h2>Pratinjau: ${esc(pre.name)}</h2>
+    h+=`<div class="card"><h2>👀 Pratinjau: ${esc(pre.name)}</h2>
     <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
     <label><input type="checkbox" id="zero" checked> Hapus item lama yang tidak ada di file ini (data lama dibersihkan)</label><br><br>
-    <button class="btn p" onclick="A.apply()">Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
+    <button class="btn p" onclick="A.apply()">✅ Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
   setTimeout(()=>{const f=$('fi');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
     r.onload=async e=>{try{pre=/\.pdf$/i.test(file.name)?await parsePdf(e.target.result,file.name):parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
   return h}
@@ -190,8 +192,8 @@ A.apply=async()=>{
 A.clrRev=async()=>{if(!confirm('Hapus SEMUA riwayat revisi? Tidak bisa dibatalkan.'))return;
   try{const s=await getDocs(collection(db,'rev'));for(let i=0;i<s.docs.length;i+=400){const b=writeBatch(db);s.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}}catch(e){alert(e.message)}};
 function vRev(){
-  if(!S.rev.length)return '<div class="card mu">Belum ada riwayat impor.</div>';
-  return '<div class="card"><button class="btn d" onclick="A.clrRev()">Hapus semua riwayat revisi</button></div>'+S.rev.map(r=>`<div class="card"><h2>${r.ts?r.ts.toDate().toLocaleString('id-ID'):'…'} — ${esc(r.f)} <span class="mu">(${esc(r.by)})</span></h2>
+  if(!S.rev.length)return '<div class="card empty"><div class="big">📭</div><p class="mu">Belum ada riwayat impor.</p></div>';
+  return '<div class="card"><button class="btn d" onclick="A.clrRev()">🗑️ Hapus semua riwayat revisi</button></div>'+S.rev.map(r=>`<div class="card"><h2>🕘 ${r.ts?r.ts.toDate().toLocaleString('id-ID'):'…'} — ${esc(r.f)} <span class="mu">(${esc(r.by)})</span></h2>
   ${r.total>r.c.length?`<p class="mu">Menampilkan ${r.c.length} dari ${r.total} perubahan.</p>`:''}<div class="sc"><table>
   <tr><th>Kode</th><th>Uraian</th><th class="r">Pagu lama</th><th class="r">Pagu baru</th><th class="r">Selisih</th></tr>`+
   (r.c.map(c=>`<tr><td class="code">${esc(c.k)}</td><td>${esc(c.u)}</td><td class="r">${rp(c.a)}</td><td class="r">${rp(c.b)}</td><td class="r ${c.b-c.a<0?'er':'ok'}">${rp(c.b-c.a)}</td></tr>`).join('')||'<tr><td colspan="5" class="mu">Tidak ada perubahan.</td></tr>')+'</table></div></div>').join('')}
