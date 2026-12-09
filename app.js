@@ -83,7 +83,7 @@ function vTrx0(){
   (l.map(t=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}</td><td class="r">${rp(t.a)}</td><td><button class="btn d" onclick="A.del('${t.id}')">🗑️ Hapus</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</td></tr>')+'</table></div></div>'}
 A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
-  try{await addDoc(collection(db,'trx'),{d,k,n:$('tn').value,a,by:user.email,ts:serverTimestamp()})}catch(e){alert(e.message)}};
+  try{await addDoc(collection(db,'trx'),{d,k,n:$('tn').value,a,by:user.email,ts:serverTimestamp()});if(d>cut){cut=d;draw()}}catch(e){alert(e.message)}};
 A.del=async id=>{if(confirm('Hapus transaksi ini?'))await deleteDoc(doc(db,'trx',id))};
 
 // ===== Impor transaksi dari PDF =====
@@ -206,6 +206,7 @@ A.tapply=async()=>{
   if(!confirm('Simpan '+sel.length+' transaksi senilai '+rp(sel.reduce((s,r)=>s+r.a,0))+'?'+(dn?'\n⚠ '+dn+' di antaranya mungkin sudah ada.':'')))return;
   try{for(let i=0;i<sel.length;i+=400){const b=writeBatch(db);
       sel.slice(i,i+400).forEach(r=>b.set(doc(collection(db,'trx')),{d:r.d,k:r.k,n:r.n||'',a:r.a,by:user.email,ts:serverTimestamp()}));await b.commit()}
+    const mx=sel.reduce((m,r)=>r.d>m?r.d:m,'');if(mx>cut)cut=mx;
     tp=null;draw();alert(sel.length+' transaksi disimpan.')}catch(e){alert('Gagal menyimpan: '+e.message)}};
 
 function num(v){if(typeof v==='number')return v;if(v==null)return 0;
