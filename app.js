@@ -150,7 +150,7 @@ function parseRows(A2,name){
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v5 (pembaca PDF Rincian Kertas Kerja aktif)</p>
+  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v6 (pembaca PDF Rincian Kertas Kerja aktif)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = RO.komponen.subkomponen.akun, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
@@ -158,7 +158,7 @@ function vImp(){
     pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++});
     h+=`<div class="card"><h2>Pratinjau: ${esc(pre.name)}</h2>
     <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
-    <label><input type="checkbox" id="zero"> Nolkan pagu item lama yang tidak ada di file ini</label><br><br>
+    <label><input type="checkbox" id="zero" checked> Hapus item lama yang tidak ada di file ini (data lama dibersihkan)</label><br><br>
     <button class="btn p" onclick="A.apply()">Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
   setTimeout(()=>{const f=$('fi');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
     r.onload=async e=>{try{pre=/\.pdf$/i.test(file.name)?await parsePdf(e.target.result,file.name):parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
@@ -170,17 +170,21 @@ A.apply=async()=>{
     if(!o)ch.push({k:i.k,u:i.u,a:0,b:i.p});else if(o.p!==i.p)ch.push({k:i.k,u:o.u,a:o.p,b:i.p});
     if(!o||o.p!==i.p||o.u!==i.u)ops.push({k:i.k,u:i.u,p:i.p})});
   if($('zero').checked){const ks=new Set(pre.items.map(i=>i.k));
-    S.items.forEach(o=>{if(!ks.has(o.k)&&o.p!==0){ch.push({k:o.k,u:o.u,a:o.p,b:0});ops.push({k:o.k,u:o.u,p:0})}})}
+    const gone=S.items.filter(o=>!ks.has(o.k)),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>gk.has(t.k)).length;
+    if(gone.length&&!confirm(gone.length+' item lama akan dihapus permanen.'+(nt?'\n⚠ '+nt+' transaksi realisasi terkait item itu akan kehilangan induk item (tetap tersimpan tapi tidak terhitung).':'')+'\nLanjutkan?'))return;
+    gone.forEach(o=>{ch.push({k:o.k,u:o.u,a:o.p,b:0});ops.push({k:o.k,del:1})})}
   try{
     for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);
-      ops.slice(i,i+400).forEach(x=>b.set(doc(db,'items',kid(x.k)),x));await b.commit()}
+      ops.slice(i,i+400).forEach(x=>{const r=doc(db,'items',kid(x.k));x.del?b.delete(r):b.set(r,x)});await b.commit()}
     await addDoc(collection(db,'rev'),{f:pre.name,by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
     pre=null;tab='ring';draw()
   }catch(e){alert('Gagal menyimpan: '+e.message)}};
 
+A.clrRev=async()=>{if(!confirm('Hapus SEMUA riwayat revisi? Tidak bisa dibatalkan.'))return;
+  try{const s=await getDocs(collection(db,'rev'));for(let i=0;i<s.docs.length;i+=400){const b=writeBatch(db);s.docs.slice(i,i+400).forEach(d=>b.delete(d.ref));await b.commit()}}catch(e){alert(e.message)}};
 function vRev(){
   if(!S.rev.length)return '<div class="card mu">Belum ada riwayat impor.</div>';
-  return S.rev.map(r=>`<div class="card"><h2>${r.ts?r.ts.toDate().toLocaleString('id-ID'):'…'} — ${esc(r.f)} <span class="mu">(${esc(r.by)})</span></h2>
+  return '<div class="card"><button class="btn d" onclick="A.clrRev()">Hapus semua riwayat revisi</button></div>'+S.rev.map(r=>`<div class="card"><h2>${r.ts?r.ts.toDate().toLocaleString('id-ID'):'…'} — ${esc(r.f)} <span class="mu">(${esc(r.by)})</span></h2>
   ${r.total>r.c.length?`<p class="mu">Menampilkan ${r.c.length} dari ${r.total} perubahan.</p>`:''}<div class="sc"><table>
   <tr><th>Kode</th><th>Uraian</th><th class="r">Pagu lama</th><th class="r">Pagu baru</th><th class="r">Selisih</th></tr>`+
   (r.c.map(c=>`<tr><td class="code">${esc(c.k)}</td><td>${esc(c.u)}</td><td class="r">${rp(c.a)}</td><td class="r">${rp(c.b)}</td><td class="r ${c.b-c.a<0?'er':'ok'}">${rp(c.b-c.a)}</td></tr>`).join('')||'<tr><td colspan="5" class="mu">Tidak ada perubahan.</td></tr>')+'</table></div></div>').join('')}
