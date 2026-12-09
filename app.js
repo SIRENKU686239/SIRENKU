@@ -90,7 +90,7 @@ function num(v){if(typeof v==='number')return v;if(v==null)return 0;
   else if(s.includes(','))s=s.replace(',','.');
   return parseFloat(s)||0}
 function parse(ab,name){const wb=XLSX.read(ab,{type:'array'});return parseRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),name)}
-async function pdfRows(ab){
+async function pdfLines(ab){
   const pdf=await pdfjsLib.getDocument({data:ab}).promise,lines=[];
   for(let p=1;p<=pdf.numPages;p++){
     const tc=await (await pdf.getPage(p)).getTextContent();
@@ -100,6 +100,30 @@ async function pdfRows(ab){
     its.forEach(i=>{const g=groups[groups.length-1];if(g&&Math.abs(g.y-i.y)<=3)g.i.push(i);else groups.push({y:i.y,i:[i]})});
     groups.forEach(g=>{const cells=[];g.i.sort((a,b)=>a.x-b.x).forEach(i=>{const c=cells[cells.length-1];
       if(c&&i.x-c.x1<=6){c.t+=' '+i.t;c.x1=i.x+i.w}else cells.push({t:i.t,x0:i.x,x1:i.x+i.w})});lines.push(cells)})}
+  return lines}
+const AMT=/^\d{1,3}(?:[.,]\d{3})+$|^\d+$/;
+function isDipa(lines){return lines.some(l=>l.some(c=>/JUMLAH\s*BIAYA/i.test(c.t)))&&lines.some(l=>/^\d{6}$/.test(l[0]?.t))}
+function parseDipa(lines,name){
+  let ro='',komp='',kompU='',sub='',subU='',alok=0;
+  const M=new Map();
+  for(const l of lines){
+    const f=l[0].t;
+    if(/^ALOKASI/i.test(f)){const a=l.slice(1).map(c=>c.t).filter(t=>AMT.test(t));if(a.length)alok=num(a[a.length-1]);continue}
+    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;komp=sub='';continue}
+    const ai=l.map(c=>AMT.test(c.t)).lastIndexOf(true);
+    if(ai<1)continue;
+    const mid=l.slice(1,ai).map(c=>c.t).join(' ').trim(),amt=num(l[ai].t);
+    if(/^\d{3}$/.test(f)){komp=f;kompU=mid;sub='';subU='';continue}
+    if(/^[A-Z]{1,2}$/.test(f)&&mid&&komp){sub=f;subU=mid;continue}
+    if(/^\d{6}$/.test(f)&&komp){
+      if(!(amt>0))continue;
+      const k=[ro,komp,sub,f].filter(Boolean).join('.'),
+        u=mid+(subU?' — '+subU:'')+(kompU?' ('+kompU+')':''),e=M.get(k);
+      if(e)e.p+=amt;else M.set(k,{k,u,p:amt})}}
+  if(!M.size)throw new Error('Format Rincian Kertas Kerja dikenali, tetapi tidak ada baris akun (6 digit) dengan jumlah > 0.');
+  return {name,items:[...M.values()],seg:4,alok}}
+
+function tableFromLines(lines){
   const hi=lines.findIndex(l=>l.some(c=>/pagu/i.test(c.t)));
   if(hi<0)throw new Error('Kolom “Pagu” tidak ditemukan di PDF. Pastikan PDF berisi teks (bukan hasil scan), atau gunakan file Excel.');
   const cols=lines[hi],rows=[cols.map(c=>c.t)];
@@ -122,19 +146,21 @@ function parseRows(A2,name){
     if(e)e.p+=p;else M.set(k,{k,u,p})}
   if(!M.size)throw new Error('Tidak ada baris data dengan pagu > 0.');
   return {name,items:[...M.values()],seg:seg.length}}
+async function parsePdf(ab,name){const lines=await pdfLines(ab);
+  return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
   let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2>
-  <p class="mu">PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
+  <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = RO.komponen.subkomponen.akun, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
     pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++});
     h+=`<div class="card"><h2>Pratinjau: ${esc(pre.name)}</h2>
-    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b></p>
+    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
     <label><input type="checkbox" id="zero"> Nolkan pagu item lama yang tidak ada di file ini</label><br><br>
     <button class="btn p" onclick="A.apply()">Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
   setTimeout(()=>{const f=$('fi');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
-    r.onload=async e=>{try{pre=/\.pdf$/i.test(file.name)?parseRows(await pdfRows(e.target.result),file.name):parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
+    r.onload=async e=>{try{pre=/\.pdf$/i.test(file.name)?await parsePdf(e.target.result,file.name):parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
   return h}
 A.cancel=()=>{pre=null;draw()};
 A.apply=async()=>{
