@@ -115,7 +115,10 @@ function matchItem(text,IT){
 function parseTrxLines(lines,fd){
   const IT=S.items.map(i=>{const g=i.k.split('.'),tl=[];for(let n=g.length;n>=2;n--)tl.push({n,s:g.slice(-n).join('.')});return {k:i.k,last:g[g.length-1],tl}});
   const acc=new Set(IT.map(x=>x.last)),out=[];let hx=null;
-  for(const l of lines){
+  for(let l of lines){
+    if(!l.some(c=>amtFmt(c.t)!=null))l=l.flatMap(c=>{const m=c.t.match(/^(.*\S)\s+((?:Rp\.?\s*)?\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?)$/);
+      if(!m||amtFmt(m[2])==null)return [c];const w=c.x1-c.x0,k=m[1].length/c.t.length;
+      return [{t:m[1],x0:c.x0,x1:c.x0+w*k},{t:m[2],x0:c.x0+w*k,x1:c.x1}]});
     const full=l.map(c=>c.t).join(' ');
     let ac=l.map((c,i)=>({c,i,v:amtFmt(c.t)})).filter(x=>x.v!=null);
     if(!ac.length)ac=l.map((c,i)=>({c,i,v:amtPlain(c.t,acc)})).filter(x=>x.v!=null);
@@ -130,10 +133,11 @@ function parseTrxLines(lines,fd){
         out[out.length-1].n=(out[out.length-1].n+' '+rest).trim();
       continue}
     if(/^(jumlah|total|sub\s*total|saldo)\b/i.test(rest))continue;
-    const mi=matchItem(rest,IT);
-    if(!dt&&!mi)continue;
+    const rm=rest.replace(/([0-9A-Za-z])\s*\.\s*(?=[0-9A-Za-z])/g,'$1.');
+    const mi=matchItem(rm,IT);
+    if(!dt&&!mi&&!/\b\d{6}\b/.test(rm))continue;
     if(!(pick.v>0))continue;
-    let n=rest;if(dt)n=n.replace(dt.s,' ');if(mi)n=n.replace(mi.tok,' ');
+    let n=rm;if(dt)n=n.replace(dt.s,' ');if(mi)n=n.replace(mi.tok,' ');
     n=n.replace(/\s+/g,' ').replace(/^[\s\-—–:;,.|]+|[\s\-—–:;,.|]+$/g,'');
     out.push({on:false,d:dt?dt.d:fd,k:mi?mi.k:'',n,a:Math.round(pick.v),nd:!dt})}
   const ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));
@@ -143,8 +147,11 @@ function bindT(){const f=$('tfi');if(!f)return;
   f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
     r.onload=async e=>{try{
       if(!window.pdfjsLib)throw new Error('Pembaca PDF belum termuat. Periksa koneksi internet lalu muat ulang.');
-      const rows=parseTrxLines(await pdfLines(e.target.result),$('tfd').value||cut);
-      if(!rows.length)throw new Error('Tidak ada baris transaksi yang terbaca. Pastikan PDF berisi teks (bukan hasil scan) dan tiap baris memuat tanggal atau kode item, serta jumlah.');
+      const L=await pdfLines(e.target.result);
+      const rows=parseTrxLines(L,$('tfd').value||cut);
+      if(!rows.length){
+        const smp=L.slice(0,6).map(l=>l.map(c=>c.t).join(' | ').slice(0,110)).join('\n');
+        throw new Error('Tidak ada baris transaksi yang terbaca.'+(L.length?'\n\nBaris teks terbaca: '+L.length+'. Contoh 6 baris pertama:\n'+smp+'\n\nKirim contoh ini agar format PDF bisa disesuaikan.':'\n\nPDF tidak berisi teks (kemungkinan hasil scan).'))}
       tp={name:file.name,rows}}catch(x){tp=null;alert(x.message)}draw()};
     r.readAsArrayBuffer(file)}}
 function tstat(r,ik,ds){
