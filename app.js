@@ -105,11 +105,12 @@ const idr=t=>parseInt(String(t).replace(/[.,]/g,''),10)||0;
 const AMT=/^\d{1,3}(?:[.,]\d{3})+$|^\d+$/;
 function isDipa(lines){return lines.some(l=>l.some(c=>/JUMLAH\s*BIAYA/i.test(c.t)))&&lines.some(l=>/^\d{6}$/.test(l[0]?.t))}
 function parseDipa(lines,name){
-  let ro='',komp='',kompU='',sub='',subU='',alok=0;
+  let pg='',ro='',komp='',kompU='',sub='',subU='',alok=0;
   const M=new Map();
   for(const l of lines){
     const f=l[0].t;
     if(/^ALOKASI/i.test(f)){const a=l.slice(1).map(c=>c.t).filter(t=>AMT.test(t));if(a.length)alok=idr(a[a.length-1]);continue}
+    if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f.split('.')[2];ro=komp=sub='';continue}
     if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;komp=sub='';continue}
     const ai=l.map(c=>AMT.test(c.t)).lastIndexOf(true);
     if(ai<1)continue;
@@ -118,7 +119,7 @@ function parseDipa(lines,name){
     if(/^[A-Z]{1,2}$/.test(f)&&mid&&komp){sub=f;subU=mid;continue}
     if(/^\d{6}$/.test(f)&&komp){
       if(!(amt>0))continue;
-      const k=[ro,komp,sub,f].filter(Boolean).join('.'),
+      const k=[pg,ro,komp,sub,f].filter(Boolean).join('.'),
         u=mid+(subU?' — '+subU:'')+(kompU?' ('+kompU+')':''),e=M.get(k);
       if(e)e.p+=amt;else M.set(k,{k,u,p:amt})}}
   if(!M.size)throw new Error('Format Rincian Kertas Kerja dikenali, tetapi tidak ada baris akun (6 digit) dengan jumlah > 0.');
@@ -150,8 +151,8 @@ function parseRows(A2,name){
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v6 (pembaca PDF Rincian Kertas Kerja aktif)</p>
-  <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = RO.komponen.subkomponen.akun, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
+  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v7 (kode program WA/CQ ikut dalam kode item)</p>
+  <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
@@ -165,19 +166,25 @@ function vImp(){
   return h}
 A.cancel=()=>{pre=null;draw()};
 A.apply=async()=>{
-  const old=new Map(S.items.map(i=>[i.k,i])),ch=[],ops=[];
+  const old=new Map(S.items.map(i=>[i.k,i])),ch=[],ops=[],nk=new Set(pre.items.map(i=>i.k)),mv=[];
+  // transaksi berkode lama (tanpa prefix program) dipindah ke kode baru bila cocok tepat satu item
+  S.trx.forEach(t=>{if(nk.has(t.k))return;const c=pre.items.filter(i=>i.k.endsWith('.'+t.k));if(c.length===1)mv.push({id:t.id,k:c[0].k})});
+  const mvi=new Set(mv.map(m=>m.id));
   pre.items.forEach(i=>{const o=old.get(i.k);
     if(!o)ch.push({k:i.k,u:i.u,a:0,b:i.p});else if(o.p!==i.p)ch.push({k:i.k,u:o.u,a:o.p,b:i.p});
     if(!o||o.p!==i.p||o.u!==i.u)ops.push({k:i.k,u:i.u,p:i.p})});
   if($('zero').checked){const ks=new Set(pre.items.map(i=>i.k));
-    const gone=S.items.filter(o=>!ks.has(o.k)),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>gk.has(t.k)).length;
+    const gone=S.items.filter(o=>!ks.has(o.k)),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>gk.has(t.k)&&!mvi.has(t.id)).length;
     if(gone.length&&!confirm(gone.length+' item lama akan dihapus permanen.'+(nt?'\n⚠ '+nt+' transaksi realisasi terkait item itu akan kehilangan induk item (tetap tersimpan tapi tidak terhitung).':'')+'\nLanjutkan?'))return;
     gone.forEach(o=>{ch.push({k:o.k,u:o.u,a:o.p,b:0});ops.push({k:o.k,del:1})})}
   try{
     for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);
       ops.slice(i,i+400).forEach(x=>{const r=doc(db,'items',kid(x.k));x.del?b.delete(r):b.set(r,x)});await b.commit()}
+    for(let i=0;i<mv.length;i+=400){const b=writeBatch(db);
+      mv.slice(i,i+400).forEach(m=>b.update(doc(db,'trx',m.id),{k:m.k}));await b.commit()}
     await addDoc(collection(db,'rev'),{f:pre.name,by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
-    pre=null;tab='ring';draw()
+    pre=null;tab='ring';draw();
+    if(mv.length)alert(mv.length+' transaksi realisasi dipindahkan ke kode item baru.')
   }catch(e){alert('Gagal menyimpan: '+e.message)}};
 
 A.clrRev=async()=>{if(!confirm('Hapus SEMUA riwayat revisi? Tidak bisa dibatalkan.'))return;
