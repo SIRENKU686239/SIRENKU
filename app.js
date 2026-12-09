@@ -149,7 +149,7 @@ function parseRows(A2,name){
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2>
+  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v4 (pembaca PDF Rincian Kertas Kerja aktif)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = RO.komponen.subkomponen.akun, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
