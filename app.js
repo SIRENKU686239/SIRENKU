@@ -67,7 +67,8 @@ function drawTbl(){
   el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu</th><th class="r">Realisasi</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
   rows.map(i=>{const r=R[i.k]||0,s=i.p-r;return `<tr><td class="code">${esc(i.k)}</td><td>${esc(i.u)}</td><td class="r">${rp(i.p)}</td><td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`}).join('')+'</table>'}
 
-function vTrx(){
+function vTrx(){setTimeout(bindT);return vTrx0()+tpView()}
+function vTrx0(){
   const opts=S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
   const l=[...S.trx].sort((a,b)=>b.d.localeCompare(a.d)),m=Object.fromEntries(S.items.map(i=>[i.k,i.u]));
   const tot=l.filter(t=>t.d<=cut).reduce((s,t)=>s+t.a,0);
@@ -84,6 +85,99 @@ A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
   try{await addDoc(collection(db,'trx'),{d,k,n:$('tn').value,a,by:user.email,ts:serverTimestamp()})}catch(e){alert(e.message)}};
 A.del=async id=>{if(confirm('Hapus transaksi ini?'))await deleteDoc(doc(db,'trx',id))};
+
+// ===== Impor transaksi dari PDF =====
+let tp=null;
+const BLN={jan:1,feb:2,mar:3,apr:4,mei:5,may:5,jun:6,jul:7,agu:8,agt:8,ags:8,aug:8,sep:9,okt:10,oct:10,nov:11,des:12,dec:12};
+const isoD=(y,m,d)=>{y=+y;m=+m;d=+d;if(m<1||m>12||d<1||d>31)return null;return y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0')};
+function findDate(t){let m,d;
+  if((m=t.match(/\b(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})\b/))&&(d=isoD(m[1],m[2],m[3])))return {d,s:m[0]};
+  if((m=t.match(/\b(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})\b/))&&(d=isoD(m[3],m[2],m[1])))return {d,s:m[0]};
+  if((m=t.match(/\b(\d{1,2})[\s-]+([A-Za-z]{3,9})[\s,.-]+(\d{4})\b/))&&BLN[m[2].slice(0,3).toLowerCase()]&&(d=isoD(m[3],BLN[m[2].slice(0,3).toLowerCase()],m[1])))return {d,s:m[0]};
+  return null}
+function amtFmt(t){const s=t.replace(/^Rp\.?\s*/i,'').trim();
+  if(/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/.test(s))return parseFloat(s.replace(/\./g,'').replace(',','.'));
+  if(/^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(s))return parseFloat(s.replace(/,/g,''));
+  return null}
+function amtPlain(t,acc){const s=t.replace(/^Rp\.?\s*/i,'').trim();
+  return /^\d{5,}(,\d{1,2})?$/.test(s)&&!acc.has(s)?parseFloat(s.replace(',','.')):null}
+const hasTok=(t,s)=>{let i=-1;while((i=t.indexOf(s,i+1))>=0){const b=t[i-1],a=t[i+s.length];
+  if(!(b&&/[A-Za-z0-9]/.test(b))&&!(a&&/[A-Za-z0-9]/.test(a)))return true}return false};
+function matchItem(text,IT){
+  let best=0,c=[];
+  for(const it of IT){if(!text.includes(it.last))continue;
+    for(const t of it.tl){if(t.n<best)break;if(hasTok(text,t.s)){if(t.n>best){best=t.n;c=[{it,tok:t.s}]}else c.push({it,tok:t.s});break}}}
+  if(best>=2&&c.length===1)return {k:c[0].it.k,tok:c[0].tok};
+  if(best>=2)return null;
+  const codes=text.match(/\b\d{6}\b/g)||[];
+  for(const cd of codes){const m=IT.filter(i=>i.last===cd);if(m.length===1)return {k:m[0].k,tok:cd}}
+  return null}
+function parseTrxLines(lines,fd){
+  const IT=S.items.map(i=>{const g=i.k.split('.'),tl=[];for(let n=g.length;n>=2;n--)tl.push({n,s:g.slice(-n).join('.')});return {k:i.k,last:g[g.length-1],tl}});
+  const acc=new Set(IT.map(x=>x.last)),out=[];let hx=null;
+  for(const l of lines){
+    const full=l.map(c=>c.t).join(' ');
+    let ac=l.map((c,i)=>({c,i,v:amtFmt(c.t)})).filter(x=>x.v!=null);
+    if(!ac.length)ac=l.map((c,i)=>({c,i,v:amtPlain(c.t,acc)})).filter(x=>x.v!=null);
+    if(!ac.length&&!findDate(full)){
+      const h=l.filter(c=>/nilai|jumlah|nominal|rupiah|realisasi|amount/i.test(c.t)&&!/\d/.test(c.t));
+      if(h.length){const c=h[h.length-1];hx=(c.x0+c.x1)/2;continue}}
+    let pick=null;
+    if(ac.length)pick=hx!=null?ac.reduce((b,x)=>Math.abs((x.c.x0+x.c.x1)/2-hx)<Math.abs((b.c.x0+b.c.x1)/2-hx)?x:b):ac[ac.length-1];
+    const rest=l.filter((c,i)=>(!pick||i!==pick.i)&&!(i===0&&l.length>2&&/^\d{1,3}\.?$/.test(c.t))).map(c=>c.t).join(' ').trim(),dt=findDate(rest);
+    if(!pick){
+      if(!dt&&out.length&&rest.length>2&&!/^(jumlah|total|sub\s*total|halaman|page)/i.test(rest)&&out[out.length-1].n.length<250)
+        out[out.length-1].n=(out[out.length-1].n+' '+rest).trim();
+      continue}
+    if(/^(jumlah|total|sub\s*total|saldo)\b/i.test(rest))continue;
+    const mi=matchItem(rest,IT);
+    if(!dt&&!mi)continue;
+    if(!(pick.v>0))continue;
+    let n=rest;if(dt)n=n.replace(dt.s,' ');if(mi)n=n.replace(mi.tok,' ');
+    n=n.replace(/\s+/g,' ').replace(/^[\s\-—–:;,.|]+|[\s\-—–:;,.|]+$/g,'');
+    out.push({on:false,d:dt?dt.d:fd,k:mi?mi.k:'',n,a:Math.round(pick.v),nd:!dt})}
+  const ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));
+  out.forEach(r=>{r.on=!!r.k&&!ds.has(r.d+'|'+r.k+'|'+r.a)});
+  return out}
+function bindT(){const f=$('tfi');if(!f)return;
+  f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
+    r.onload=async e=>{try{
+      if(!window.pdfjsLib)throw new Error('Pembaca PDF belum termuat. Periksa koneksi internet lalu muat ulang.');
+      const rows=parseTrxLines(await pdfLines(e.target.result),$('tfd').value||cut);
+      if(!rows.length)throw new Error('Tidak ada baris transaksi yang terbaca. Pastikan PDF berisi teks (bukan hasil scan) dan tiap baris memuat tanggal atau kode item, serta jumlah.');
+      tp={name:file.name,rows}}catch(x){tp=null;alert(x.message)}draw()};
+    r.readAsArrayBuffer(file)}}
+function tstat(r,ik,ds){
+  if(!ik.has(r.k))return '<span class="wr">❓ pilih kode item</span>';
+  if(ds.has(r.d+'|'+r.k+'|'+r.a))return '<span class="wr">⚠️ mungkin sudah ada</span>';
+  return '<span class="ok">✅ siap</span>'}
+function tsum(){if(!tp)return;
+  const ik=new Set(S.items.map(i=>i.k)),ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));let n=0,s=0,u=0;
+  tp.rows.forEach((r,i)=>{const e=$('ts'+i);if(e)e.innerHTML=tstat(r,ik,ds)+(r.nd?' <span class="mu">(tanggal cadangan)</span>':'');
+    if(r.on&&ik.has(r.k)){n++;s+=r.a}if(!ik.has(r.k))u++});
+  const el=$('tsum');if(el)el.innerHTML=`${tp.rows.length} baris terbaca — <b class="ok">${n} dipilih (${rp(s)})</b>${u?`, <b class="wr">${u} belum ada kode item</b>`:''}.`}
+function tpView(){
+  let h=`<div class="card"><h2>📄 Impor transaksi dari PDF</h2><p class="mu">Tiap baris transaksi di PDF perlu memuat tanggal, kode item (lengkap atau sebagian, mis. 994.001.A.511111), dan jumlah. Baris yang kodenya belum cocok bisa dipilih sendiri di pratinjau. PDF harus berisi teks (bukan hasil scan).</p>
+  <div class="f"><label>Tanggal cadangan (bila tak terbaca)<input type="date" id="tfd" value="${cut}"></label><label>Berkas PDF<input type="file" id="tfi" accept=".pdf"></label></div></div>`;
+  if(tp){
+    h+=`<div class="card"><h2>👀 Pratinjau: ${esc(tp.name)}</h2><p id="tsum"></p><div class="sc"><table class="tt"><tr><th><input type="checkbox" title="Pilih semua" onchange="A.tall(this.checked)"></th><th>Tanggal</th><th>Kode item</th><th>Keterangan</th><th class="r">Jumlah</th><th>Status</th></tr>`+
+    tp.rows.map((r,i)=>`<tr><td><input type="checkbox" id="tc${i}" ${r.on?'checked':''} onchange="A.tset(${i},'on',this.checked)"></td><td><input type="date" value="${r.d}" onchange="A.tset(${i},'d',this.value)"></td><td><input list="tdl" value="${esc(r.k)}" placeholder="pilih / ketik kode" onchange="A.tset(${i},'k',this.value.trim())"></td><td><input value="${esc(r.n)}" onchange="A.tset(${i},'n',this.value)"></td><td class="r">${rp(r.a)}</td><td id="ts${i}"></td></tr>`).join('')+
+    `</table></div><datalist id="tdl">${S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.u).slice(0,70)}</option>`).join('')}</datalist><br><button class="btn p" onclick="A.tapply()">✅ Simpan transaksi terpilih</button> <button class="btn" onclick="A.tcancel()">Batal</button></div>`;
+    setTimeout(tsum)}
+  return h}
+A.tset=(i,f,v)=>{const r=tp.rows[i];r[f]=v;if(f==='d')r.nd=false;
+  if(f==='k'&&S.items.some(x=>x.k===v)){r.on=true;const c=$('tc'+i);if(c)c.checked=true}tsum()};
+A.tall=v=>{tp.rows.forEach((r,i)=>{r.on=v;const c=$('tc'+i);if(c)c.checked=v});tsum()};
+A.tcancel=()=>{tp=null;draw()};
+A.tapply=async()=>{
+  const ik=new Set(S.items.map(i=>i.k)),ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));
+  const sel=tp.rows.filter(r=>r.on&&ik.has(r.k)&&r.d&&r.a>0);
+  if(!sel.length)return alert('Belum ada baris valid yang dipilih (butuh tanggal, kode item yang dikenal, dan jumlah).');
+  const dn=sel.filter(r=>ds.has(r.d+'|'+r.k+'|'+r.a)).length;
+  if(!confirm('Simpan '+sel.length+' transaksi senilai '+rp(sel.reduce((s,r)=>s+r.a,0))+'?'+(dn?'\n⚠ '+dn+' di antaranya mungkin sudah ada.':'')))return;
+  try{for(let i=0;i<sel.length;i+=400){const b=writeBatch(db);
+      sel.slice(i,i+400).forEach(r=>b.set(doc(collection(db,'trx')),{d:r.d,k:r.k,n:r.n||'',a:r.a,by:user.email,ts:serverTimestamp()}));await b.commit()}
+    tp=null;draw();alert(sel.length+' transaksi disimpan.')}catch(e){alert('Gagal menyimpan: '+e.message)}};
 
 function num(v){if(typeof v==='number')return v;if(v==null)return 0;
   let s=String(v).replace(/[^\d,.\-]/g,'');if(!s)return 0;
