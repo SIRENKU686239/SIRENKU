@@ -6,7 +6,7 @@ import {firebaseConfig} from "./firebase-config.js";
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 const S={items:[],trx:[],rev:[]};
-let tab='ring',pre=null,q='',cut=new Date().toISOString().slice(0,10),user=null,unsub=[];
+let tab='ring',pre=null,q='',cut=new Date().toISOString().slice(0,10),user=null,unsub=[],cutInit=false;
 const $=id=>document.getElementById(id);
 const rp=n=>'Rp '+new Intl.NumberFormat('id-ID').format(Math.round(n||0));
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -24,10 +24,11 @@ function installBtn(){if(standalone)return'';
   return ''}
 
 onAuthStateChanged(auth,u=>{
-  user=u;unsub.forEach(f=>f());unsub=[];
+  user=u;cutInit=false;unsub.forEach(f=>f());unsub=[];
   if(!u)return login();
   const watch=(name,ord)=>unsub.push(onSnapshot(query(collection(db,name),...(ord?[orderBy(ord,'desc')]:[])),
-    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='items')S.items.sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}));draw()},
+    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='trx'&&!cutInit){cutInit=true;const mx=S.trx.reduce((m,t)=>t.d>m?t.d:m,'');if(mx>cut)cut=mx}
+      if(name==='items')S.items.sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}));draw()},
     e=>alert('Gagal membaca '+name+': '+e.message)));
   watch('items');watch('trx');watch('rev','ts');draw();
 });
