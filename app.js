@@ -3,6 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "htt
 import {getFirestore,collection,doc,onSnapshot,addDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 
+if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 const S={items:[],trx:[],rev:[]};
 let tab='ring',pre=null,q='',cut=new Date().toISOString().slice(0,10),user=null,unsub=[];
@@ -88,8 +89,26 @@ function num(v){if(typeof v==='number')return v;if(v==null)return 0;
   else if((s.match(/\./g)||[]).length>1)s=s.replace(/\./g,'');
   else if(s.includes(','))s=s.replace(',','.');
   return parseFloat(s)||0}
-function parse(ab,name){
-  const wb=XLSX.read(ab,{type:'array'}),A2=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+function parse(ab,name){const wb=XLSX.read(ab,{type:'array'});return parseRows(XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''}),name)}
+async function pdfRows(ab){
+  const pdf=await pdfjsLib.getDocument({data:ab}).promise,lines=[];
+  for(let p=1;p<=pdf.numPages;p++){
+    const tc=await (await pdf.getPage(p)).getTextContent();
+    const its=tc.items.filter(i=>i.str.trim()).map(i=>({t:i.str.trim(),x:i.transform[4],y:i.transform[5],w:i.width}));
+    its.sort((a,b)=>b.y-a.y||a.x-b.x);
+    const groups=[];
+    its.forEach(i=>{const g=groups[groups.length-1];if(g&&Math.abs(g.y-i.y)<=3)g.i.push(i);else groups.push({y:i.y,i:[i]})});
+    groups.forEach(g=>{const cells=[];g.i.sort((a,b)=>a.x-b.x).forEach(i=>{const c=cells[cells.length-1];
+      if(c&&i.x-c.x1<=6){c.t+=' '+i.t;c.x1=i.x+i.w}else cells.push({t:i.t,x0:i.x,x1:i.x+i.w})});lines.push(cells)})}
+  const hi=lines.findIndex(l=>l.some(c=>/pagu/i.test(c.t)));
+  if(hi<0)throw new Error('Kolom “Pagu” tidak ditemukan di PDF. Pastikan PDF berisi teks (bukan hasil scan), atau gunakan file Excel.');
+  const cols=lines[hi],rows=[cols.map(c=>c.t)];
+  lines.slice(hi+1).forEach(l=>{const r=Array(cols.length).fill('');
+    l.forEach(c=>{let best=0,bs=-1e9;cols.forEach((h,k)=>{
+      const ov=Math.min(c.x1,h.x1)-Math.max(c.x0,h.x0),s=ov>0?ov:-Math.abs((c.x0+c.x1)/2-(h.x0+h.x1)/2);
+      if(s>bs){bs=s;best=k}});r[best]=r[best]?r[best]+' '+c.t:c.t});rows.push(r)});
+  return rows}
+function parseRows(A2,name){
   const h=A2.findIndex((r,i)=>i<40&&r.some(c=>/pagu|jumlah|total/i.test(String(c))));
   if(h<0)throw new Error('Kolom “Pagu” tidak ditemukan di 40 baris pertama.');
   const H=A2[h].map(c=>String(c).trim());
@@ -104,9 +123,9 @@ function parse(ab,name){
   if(!M.size)throw new Error('Tidak ada baris data dengan pagu > 0.');
   return {name,items:[...M.values()],seg:seg.length}}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB Excel / FA Detail 16 segmen SAKTI</h2>
-  <p class="mu">Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
-  <input type="file" id="fi" accept=".xlsx,.xls,.csv"></div>`;
+  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2>
+  <p class="mu">PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
+  <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
     pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++});
@@ -115,7 +134,7 @@ function vImp(){
     <label><input type="checkbox" id="zero"> Nolkan pagu item lama yang tidak ada di file ini</label><br><br>
     <button class="btn p" onclick="A.apply()">Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
   setTimeout(()=>{const f=$('fi');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
-    r.onload=e=>{try{pre=parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
+    r.onload=async e=>{try{pre=/\.pdf$/i.test(file.name)?parseRows(await pdfRows(e.target.result),file.name):parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
   return h}
 A.cancel=()=>{pre=null;draw()};
 A.apply=async()=>{
