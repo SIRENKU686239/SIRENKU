@@ -101,6 +101,7 @@ async function pdfLines(ab){
     groups.forEach(g=>{const cells=[];g.i.sort((a,b)=>a.x-b.x).forEach(i=>{const c=cells[cells.length-1];
       if(c&&i.x-c.x1<=6){c.t+=' '+i.t;c.x1=i.x+i.w}else cells.push({t:i.t,x0:i.x,x1:i.x+i.w})});lines.push(cells)})}
   return lines}
+const idr=t=>parseInt(String(t).replace(/[.,]/g,''),10)||0;
 const AMT=/^\d{1,3}(?:[.,]\d{3})+$|^\d+$/;
 function isDipa(lines){return lines.some(l=>l.some(c=>/JUMLAH\s*BIAYA/i.test(c.t)))&&lines.some(l=>/^\d{6}$/.test(l[0]?.t))}
 function parseDipa(lines,name){
@@ -108,11 +109,11 @@ function parseDipa(lines,name){
   const M=new Map();
   for(const l of lines){
     const f=l[0].t;
-    if(/^ALOKASI/i.test(f)){const a=l.slice(1).map(c=>c.t).filter(t=>AMT.test(t));if(a.length)alok=num(a[a.length-1]);continue}
+    if(/^ALOKASI/i.test(f)){const a=l.slice(1).map(c=>c.t).filter(t=>AMT.test(t));if(a.length)alok=idr(a[a.length-1]);continue}
     if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;komp=sub='';continue}
     const ai=l.map(c=>AMT.test(c.t)).lastIndexOf(true);
     if(ai<1)continue;
-    const mid=l.slice(1,ai).map(c=>c.t).join(' ').trim(),amt=num(l[ai].t);
+    const mid=l.slice(1,ai).map(c=>c.t).join(' ').trim(),amt=idr(l[ai].t);
     if(/^\d{3}$/.test(f)){komp=f;kompU=mid;sub='';subU='';continue}
     if(/^[A-Z]{1,2}$/.test(f)&&mid&&komp){sub=f;subU=mid;continue}
     if(/^\d{6}$/.test(f)&&komp){
@@ -149,7 +150,7 @@ function parseRows(A2,name){
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
 function vImp(){
-  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v4 (pembaca PDF Rincian Kertas Kerja aktif)</p>
+  let h=`<div class="card"><h2>Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v5 (pembaca PDF Rincian Kertas Kerja aktif)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = RO.komponen.subkomponen.akun, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
