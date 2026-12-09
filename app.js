@@ -13,6 +13,14 @@ const pct=(a,b)=>b>0?a/b*100:0;
 const kid=k=>k.replace(/\//g,'_');
 const real=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut)m[t.k]=(m[t.k]||0)+t.a});return m};
 window.A={};
+let dp=null;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;if(user)draw()});
+const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+A.install=async()=>{dp.prompt();await dp.userChoice;dp=null;draw()};
+function installBtn(){if(standalone)return'';
+  if(dp)return '<button class="btn p" onclick="A.install()">⬇ Pasang aplikasi</button>';
+  if(/iphone|ipad|ipod/i.test(navigator.userAgent))return '<span class="mu">iPhone: Safari → Bagikan → Tambah ke Layar Utama</span>';
+  return ''}
 
 onAuthStateChanged(auth,u=>{
   user=u;unsub.forEach(f=>f());unsub=[];
@@ -34,7 +42,7 @@ function draw(){
   const T=[['ring','Ringkasan'],['trx','Transaksi'],['imp','Impor RAB / FA Detail'],['rev','Riwayat Revisi']];
   $('app').innerHTML=`<div class="top"><h1>📊 Monitoring Anggaran</h1><div class="f">
   <label>Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>
-  <span class="mu">${esc(user.email)}</span><button class="btn" onclick="A.out()">Keluar</button></div></div>
+  ${installBtn()}<span class="mu">${esc(user.email)}</span><button class="btn" onclick="A.out()">Keluar</button></div></div>
   <div class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')">${t[1]}</button>`).join('')}</div>
   <div id="main">${{ring:vRing,trx:vTrx,imp:vImp,rev:vRev}[tab]()}</div>`;
   $('cut').onchange=e=>{cut=e.target.value||cut;draw()};
