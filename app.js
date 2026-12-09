@@ -1,0 +1,132 @@
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {getFirestore,collection,doc,onSnapshot,addDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {firebaseConfig} from "./firebase-config.js";
+
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
+const S={items:[],trx:[],rev:[]};
+let tab='ring',pre=null,q='',cut=new Date().toISOString().slice(0,10),user=null,unsub=[];
+const $=id=>document.getElementById(id);
+const rp=n=>'Rp '+new Intl.NumberFormat('id-ID').format(Math.round(n||0));
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pct=(a,b)=>b>0?a/b*100:0;
+const kid=k=>k.replace(/\//g,'_');
+const real=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut)m[t.k]=(m[t.k]||0)+t.a});return m};
+window.A={};
+
+onAuthStateChanged(auth,u=>{
+  user=u;unsub.forEach(f=>f());unsub=[];
+  if(!u)return login();
+  const watch=(name,ord)=>unsub.push(onSnapshot(query(collection(db,name),...(ord?[orderBy(ord,'desc')]:[])),
+    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='items')S.items.sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}));draw()},
+    e=>alert('Gagal membaca '+name+': '+e.message)));
+  watch('items');watch('trx');watch('rev','ts');draw();
+});
+
+function login(msg=''){
+  $('app').innerHTML=`<div class="card login"><h1>📊 Monitoring Anggaran</h1><p class="mu">Masuk dengan akun yang dibuat admin.</p>
+  <input id="em" type="email" placeholder="Email"><input id="pw" type="password" placeholder="Kata sandi">
+  <button class="btn p" onclick="A.login()">Masuk</button><p class="er">${esc(msg)}</p></div>`}
+A.login=async()=>{try{await signInWithEmailAndPassword(auth,$('em').value,$('pw').value)}catch(e){login('Email atau kata sandi salah.')}};
+
+function draw(){
+  if(!user)return;
+  const T=[['ring','Ringkasan'],['trx','Transaksi'],['imp','Impor RAB / FA Detail'],['rev','Riwayat Revisi']];
+  $('app').innerHTML=`<div class="top"><h1>📊 Monitoring Anggaran</h1><div class="f">
+  <label>Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>
+  <span class="mu">${esc(user.email)}</span><button class="btn" onclick="A.out()">Keluar</button></div></div>
+  <div class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')">${t[1]}</button>`).join('')}</div>
+  <div id="main">${{ring:vRing,trx:vTrx,imp:vImp,rev:vRev}[tab]()}</div>`;
+  $('cut').onchange=e=>{cut=e.target.value||cut;draw()};
+  if(tab==='ring')drawTbl();
+}
+A.go=t=>{tab=t;draw()};A.out=()=>signOut(auth);
+
+function vRing(){
+  const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
+  if(!S.items.length)return `<div class="card"><h2>Belum ada data pagu</h2><p class="mu">Impor file RAB Excel atau FA Detail SAKTI di tab “Impor”.</p></div>`;
+  return `<div class="g card"><div><div class="k">Pagu anggaran</div><div class="v">${rp(P)}</div></div>
+  <div><div class="k">Realisasi s.d. ${cut}</div><div class="v">${rp(T)}</div></div>
+  <div><div class="k">Sisa anggaran</div><div class="v ${P-T<0?'er':'ok'}">${rp(P-T)}</div></div>
+  <div><div class="k">Serapan</div><div class="v">${pct(T,P).toFixed(2)}%</div><div class="bar"><i style="width:${Math.min(100,pct(T,P))}%"></i></div></div></div>
+  <div class="card"><div class="top"><h2>Rincian per item</h2><input id="q" placeholder="Cari kode / uraian…" value="${esc(q)}"></div><div class="sc" id="tbl"></div></div>`}
+function drawTbl(){
+  const R=real(),el=$('tbl');$('q').oninput=e=>{q=e.target.value;drawTbl()};
+  const rows=S.items.filter(i=>(i.k+i.u).toLowerCase().includes(q.toLowerCase()));
+  el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu</th><th class="r">Realisasi</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
+  rows.map(i=>{const r=R[i.k]||0,s=i.p-r;return `<tr><td class="code">${esc(i.k)}</td><td>${esc(i.u)}</td><td class="r">${rp(i.p)}</td><td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r">${pct(r,i.p).toFixed(1)}%</td></tr>`}).join('')+'</table>'}
+
+function vTrx(){
+  const opts=S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
+  const l=[...S.trx].sort((a,b)=>b.d.localeCompare(a.d)),m=Object.fromEntries(S.items.map(i=>[i.k,i.u]));
+  const tot=l.filter(t=>t.d<=cut).reduce((s,t)=>s+t.a,0);
+  return `<div class="card"><h2>Tambah transaksi realisasi</h2><div class="f">
+  <label>Tanggal<input type="date" id="td" value="${cut}"></label>
+  <label>Item anggaran<select id="tk">${opts}</select></label>
+  <label>Keterangan<input id="tn" placeholder="Uraian transaksi"></label>
+  <label>Jumlah (Rp)<input id="ta" type="number" min="0"></label>
+  <button class="btn p" onclick="A.add()">Simpan</button></div></div>
+  <div class="card"><h2>Riwayat transaksi <span class="mu">(total s.d. ${cut}: ${rp(tot)})</span></h2><div class="sc"><table>
+  <tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>`+
+  (l.map(t=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}</td><td class="r">${rp(t.a)}</td><td><button class="btn d" onclick="A.del('${t.id}')">Hapus</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">Belum ada transaksi.</td></tr>')+'</table></div></div>'}
+A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value;
+  if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
+  try{await addDoc(collection(db,'trx'),{d,k,n:$('tn').value,a,by:user.email,ts:serverTimestamp()})}catch(e){alert(e.message)}};
+A.del=async id=>{if(confirm('Hapus transaksi ini?'))await deleteDoc(doc(db,'trx',id))};
+
+function num(v){if(typeof v==='number')return v;if(v==null)return 0;
+  let s=String(v).replace(/[^\d,.\-]/g,'');if(!s)return 0;
+  if(s.includes(',')&&s.includes('.'))s=s.replace(/\./g,'').replace(',','.');
+  else if((s.match(/\./g)||[]).length>1)s=s.replace(/\./g,'');
+  else if(s.includes(','))s=s.replace(',','.');
+  return parseFloat(s)||0}
+function parse(ab,name){
+  const wb=XLSX.read(ab,{type:'array'}),A2=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,defval:''});
+  const h=A2.findIndex((r,i)=>i<40&&r.some(c=>/pagu|jumlah|total/i.test(String(c))));
+  if(h<0)throw new Error('Kolom “Pagu” tidak ditemukan di 40 baris pertama.');
+  const H=A2[h].map(c=>String(c).trim());
+  let pc=H.findIndex(c=>/^pagu/i.test(c));if(pc<0)pc=H.findIndex(c=>/pagu|jumlah|total/i.test(c));
+  const uc=H.findIndex(c=>/uraian|nama|deskripsi/i.test(c));
+  const seg=H.map((c,i)=>i).filter(i=>i<pc&&i!==uc),M=new Map();
+  for(const r of A2.slice(h+1)){
+    const p=num(r[pc]);if(!(p>0))continue;
+    const k=seg.map(i=>String(r[i]).trim()).filter(Boolean).join('.');if(!k)continue;
+    const u=uc>=0&&r[uc]?String(r[uc]).trim():k,e=M.get(k);
+    if(e)e.p+=p;else M.set(k,{k,u,p})}
+  if(!M.size)throw new Error('Tidak ada baris data dengan pagu > 0.');
+  return {name,items:[...M.values()],seg:seg.length}}
+function vImp(){
+  let h=`<div class="card"><h2>Impor file RAB Excel / FA Detail 16 segmen SAKTI</h2>
+  <p class="mu">Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
+  <input type="file" id="fi" accept=".xlsx,.xls,.csv"></div>`;
+  if(pre){
+    const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
+    pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++});
+    h+=`<div class="card"><h2>Pratinjau: ${esc(pre.name)}</h2>
+    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b></p>
+    <label><input type="checkbox" id="zero"> Nolkan pagu item lama yang tidak ada di file ini</label><br><br>
+    <button class="btn p" onclick="A.apply()">Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
+  setTimeout(()=>{const f=$('fi');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
+    r.onload=e=>{try{pre=parse(e.target.result,file.name)}catch(x){pre=null;alert(x.message)}draw()};r.readAsArrayBuffer(file)}});
+  return h}
+A.cancel=()=>{pre=null;draw()};
+A.apply=async()=>{
+  const old=new Map(S.items.map(i=>[i.k,i])),ch=[],ops=[];
+  pre.items.forEach(i=>{const o=old.get(i.k);
+    if(!o)ch.push({k:i.k,u:i.u,a:0,b:i.p});else if(o.p!==i.p)ch.push({k:i.k,u:o.u,a:o.p,b:i.p});
+    if(!o||o.p!==i.p||o.u!==i.u)ops.push({k:i.k,u:i.u,p:i.p})});
+  if($('zero').checked){const ks=new Set(pre.items.map(i=>i.k));
+    S.items.forEach(o=>{if(!ks.has(o.k)&&o.p!==0){ch.push({k:o.k,u:o.u,a:o.p,b:0});ops.push({k:o.k,u:o.u,p:0})}})}
+  try{
+    for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);
+      ops.slice(i,i+400).forEach(x=>b.set(doc(db,'items',kid(x.k)),x));await b.commit()}
+    await addDoc(collection(db,'rev'),{f:pre.name,by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
+    pre=null;tab='ring';draw()
+  }catch(e){alert('Gagal menyimpan: '+e.message)}};
+
+function vRev(){
+  if(!S.rev.length)return '<div class="card mu">Belum ada riwayat impor.</div>';
+  return S.rev.map(r=>`<div class="card"><h2>${r.ts?r.ts.toDate().toLocaleString('id-ID'):'…'} — ${esc(r.f)} <span class="mu">(${esc(r.by)})</span></h2>
+  ${r.total>r.c.length?`<p class="mu">Menampilkan ${r.c.length} dari ${r.total} perubahan.</p>`:''}<div class="sc"><table>
+  <tr><th>Kode</th><th>Uraian</th><th class="r">Pagu lama</th><th class="r">Pagu baru</th><th class="r">Selisih</th></tr>`+
+  (r.c.map(c=>`<tr><td class="code">${esc(c.k)}</td><td>${esc(c.u)}</td><td class="r">${rp(c.a)}</td><td class="r">${rp(c.b)}</td><td class="r ${c.b-c.a<0?'er':'ok'}">${rp(c.b-c.a)}</td></tr>`).join('')||'<tr><td colspan="5" class="mu">Tidak ada perubahan.</td></tr>')+'</table></div></div>').join('')}
