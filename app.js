@@ -1,6 +1,6 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,doc,onSnapshot,addDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig} from "./firebase-config.js";
 
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -50,7 +50,7 @@ function draw(){
   $('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring')drawTbl();
 }
-A.go=t=>{tab=t;draw()};A.out=()=>signOut(auth);
+A.go=t=>{tab=t;ed=null;draw()};A.out=()=>signOut(auth);
 
 function vRing(){
   const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
@@ -97,7 +97,22 @@ function vTrx0(){
   <button class="btn p" onclick="A.add()">💾 Simpan</button></div></div>
   <div class="card"><h2>🧾 Riwayat transaksi <span class="chip">total s.d. ${cut}: ${rp(tot)}</span></h2><div class="sc"><table>
   <tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>`+
-  (l.map(t=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}</td><td class="r">${rp(t.a)}</td><td><button class="btn d" onclick="A.del('${t.id}')">🗑️ Hapus</button></td></tr>`).join('')||'<tr><td colspan="5" class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</td></tr>')+'</table></div></div>'}
+  (l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — klik Edit untuk memilih item yang benar</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(t.eby)}</span>`:''}</td><td class="r">${rp(t.a)}</td><td><div class="f" style="flex-wrap:nowrap;gap:6px"><button class="btn" onclick="A.edit('${t.id}')">✏️ Edit</button><button class="btn d" onclick="A.del('${t.id}')">🗑️ Hapus</button></div></td></tr>`).join('')||'<tr><td colspan="5" class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</td></tr>')+`</table></div><datalist id="edl">${S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.u).slice(0,70)}</option>`).join('')}</datalist></div>`}
+// ===== Edit transaksi =====
+let ed=null;
+function editRow(t,m){
+  return `<tr class="op"><td><input type="date" value="${esc(ed.d)}" oninput="A.es('d',this.value)"></td>
+  <td><input list="edl" style="min-width:230px" value="${esc(ed.k)}" placeholder="pilih / ketik kode item" oninput="A.es('k',this.value.trim())"><br><span class="mu" style="font-size:11.5px">Ketik kode atau uraian untuk memilih item lain.</span></td>
+  <td><input value="${esc(ed.n)}" placeholder="Uraian transaksi" oninput="A.es('n',this.value)"></td>
+  <td class="r"><input type="number" min="0" style="width:140px" value="${esc(ed.a)}" oninput="A.es('a',this.value)"></td>
+  <td><div class="f" style="flex-wrap:nowrap;gap:6px"><button class="btn p" onclick="A.esave()">💾 Simpan</button><button class="btn" onclick="A.ecancel()">Batal</button></div></td></tr>`}
+A.edit=id=>{const t=S.trx.find(x=>x.id===id);if(!t)return;ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a};draw()};
+A.es=(f,v)=>{if(ed)ed[f]=v};
+A.ecancel=()=>{ed=null;draw()};
+A.esave=async()=>{if(!ed)return;const a=+ed.a,k=ed.k,d=ed.d;
+  if(!d||!(a>0))return alert('Lengkapi tanggal dan jumlah (harus lebih dari 0).');
+  if(!S.items.some(i=>i.k===k))return alert('Kode item tidak dikenal. Pilih salah satu dari daftar saat mengetik.');
+  try{await updateDoc(doc(db,'trx',ed.id),{d,k,n:ed.n,a,eby:user.email,ets:serverTimestamp()});ed=null;if(d>cut)cut=d;draw()}catch(e){alert('Gagal menyimpan: '+e.message)}};
 A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
   try{await addDoc(collection(db,'trx'),{d,k,n:$('tn').value,a,by:user.email,ts:serverTimestamp()});if(d>cut){cut=d;draw()}}catch(e){alert(e.message)}};
