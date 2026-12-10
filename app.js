@@ -70,7 +70,7 @@ const dtext=x=>(x.u+' '+(x.r||'')+' '+(x.g||'')).toLowerCase();
 
 // ---- Filter bertingkat: satker > program > kegiatan > KRO > RO > komponen > sub komponen > akun (+ rincian belanja) ----
 const LV=[['sk','Satker'],['pg','Program'],['kg','Kegiatan'],['kr','KRO / Output'],['ro','RO / Sub Output'],['kp','Komponen'],['sb','Sub komponen'],['ak','Akun']];
-const F={sk:'',pg:'',kg:'',kr:'',ro:'',kp:'',sb:'',ak:''};let fd='';
+const F={sk:[],pg:[],kg:[],kr:[],ro:[],kp:[],sb:[],ak:[]};let fd='',openLv=null;
 const KRE=/^(\d{3}\.\d{2}\.[A-Z]{2})\.(\d{4})\.([A-Z]{3})\.(\d{3})\.(\d{3})(?:\.([A-Z]{1,2}))?\.(\d{6})$/;
 function H(i){
   const id={sk:(i.L&&i.L.sk)||'',pg:'',kg:'',kr:'',ro:'',kp:'',sb:'',ak:''},cd={...id},m=KRE.exec(i.k);
@@ -84,25 +84,31 @@ function H(i){
     id.ak=ak;cd.ak=ak}
   return {id,cd}}
 const nmL=(i,lv)=>lv==='sk'?'':((i.L&&i.L[lv])||'');
-const passSel=(i,skip)=>{const h=H(i).id;return LV.every(([lv])=>lv===skip||!F[lv]||h[lv]===F[lv])};
+const passSel=(i,skip)=>{const h=H(i).id;return LV.every(([lv])=>lv===skip||!F[lv].length||F[lv].includes(h[lv]))};
 function opts(lv){const m=new Map();
   S.items.forEach(i=>{if(!passSel(i,lv))return;const h=H(i),id=h.id[lv];if(!id)return;
     const n=nmL(i,lv),e=m.get(id);if(!e)m.set(id,{id,c:h.cd[lv],n});else if(!e.n&&n)e.n=n});
   return [...m.values()].map(x=>({id:x.id,t:x.c+(x.n?' — '+x.n:'')})).sort((a,b)=>a.id.localeCompare(b.id,'id',{numeric:true}))}
-const filterOn=()=>LV.some(([lv])=>F[lv])||!!fd.trim()||!!q.trim();
+const filterOn=()=>LV.some(([lv])=>F[lv].length)||!!fd.trim()||!!q.trim();
 const md=i=>{const dq=fd.trim().toLowerCase();return dq?(i.d||[]).filter(x=>dtext(x).includes(dq)):(i.d||[])};
 function sel(){const ql=q.toLowerCase(),dq=fd.trim().toLowerCase();
   return S.items.filter(i=>passSel(i)&&(!dq||(i.d||[]).some(x=>dtext(x).includes(dq)))&&((i.k+i.u).toLowerCase().includes(ql)||(!!ql&&(i.d||[]).some(x=>dtext(x).includes(ql)))))}
 function drawFlt(){const el=$('flt');if(!el)return;
-  for(let k=0;k<2;k++)LV.forEach(([lv])=>{if(F[lv]&&!opts(lv).some(o=>o.id===F[lv]))F[lv]=''});
+  const oldSc=el.querySelector('.ms[open] .mp'),sc=oldSc?oldSc.scrollTop:0;
+  for(let k=0;k<2;k++)LV.forEach(([lv])=>{if(F[lv].length){const ids=new Set(opts(lv).map(o=>o.id));F[lv]=F[lv].filter(x=>ids.has(x))}});
   const dts=[...new Set(S.items.filter(i=>passSel(i)).flatMap(i=>(i.d||[]).map(x=>x.u)))].sort((a,b)=>a.localeCompare(b,'id')).slice(0,500);
   const hasL=S.items.some(i=>i.L);
   el.innerHTML=(hasL?'':'<p class="wr">Nama program/kegiatan/KRO/RO belum tersimpan, jadi daftar di bawah hanya menampilkan kode. Impor ulang PDF DIPA di menu “Impor RAB / FA Detail” untuk memunculkan namanya.</p>')+
-  '<div class="fg">'+LV.map(([lv,lb])=>{const o=opts(lv);
-    return `<label>${lb}<select data-lv="${lv}" onchange="A.fs(this.dataset.lv,this.value)"><option value="">Semua (${o.length})</option>${o.map(x=>`<option value="${esc(x.id)}" ${F[lv]===x.id?'selected':''}>${esc(x.t)}</option>`).join('')}</select></label>`}).join('')+
-  `<label>Rincian belanja (detail)<input id="fd" list="fdl" placeholder="ketik / pilih uraian rincian…" value="${esc(fd)}" oninput="A.fdt(this.value)"></label></div>
+  '<div class="fg">'+LV.map(([lv,lb])=>{const o=opts(lv),n=F[lv].length,one=n===1?o.find(x=>x.id===F[lv][0]):null;
+    const cap=n===0?`Semua (${o.length})`:n===1?(one?one.t:'1 dipilih'):`${n} dipilih`;
+    return `<div class="fl"><span class="fk">${lb}${n?` <span class="chip">${n}</span>`:''}</span>
+    <details class="ms" data-lv="${lv}" ${openLv===lv?'open':''} ontoggle="A.fo(this)"><summary class="${n?'on':''}">${esc(cap)}</summary>
+    <div class="mp"><div class="mh"><input type="search" placeholder="Cari…" oninput="A.fsq(this)"><button type="button" class="btn" data-lv="${lv}" onclick="A.fall(this.dataset.lv)">Pilih semua</button><button type="button" class="btn" data-lv="${lv}" onclick="A.fclr(this.dataset.lv)">Kosongkan</button></div>
+    <div class="ml">${o.map(x=>`<label class="mo"><input type="checkbox" data-lv="${lv}" data-id="${esc(x.id)}" ${F[lv].includes(x.id)?'checked':''} onchange="A.fm(this.dataset.lv,this.dataset.id,this.checked)"><span>${esc(x.t)}</span></label>`).join('')||'<span class="mu">Tidak ada pilihan.</span>'}</div></div></details></div>`}).join('')+
+  `<label class="fl"><span class="fk">Rincian belanja (detail)</span><input id="fd" list="fdl" placeholder="ketik / pilih uraian rincian…" value="${esc(fd)}" oninput="A.fdt(this.value)"></label></div>
   <datalist id="fdl">${dts.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
   <div class="top" style="margin:12px 0 0"><div id="fsum" class="sum"></div><button class="btn" onclick="A.fr()">↺ Reset filter</button></div>`;
+  const nw=el.querySelector('.ms[open] .ml');if(nw)nw.scrollTop=sc;
   drawSum()}
 function drawSum(){const el=$('fsum');if(!el)return;
   if(!filterOn()){el.innerHTML='<span class="mu">Pilih satu atau beberapa filter untuk melihat total pagu hasil filter.</span>';return}
@@ -113,9 +119,14 @@ function drawSum(){const el=$('fsum');if(!el)return;
   else{const T=rows.reduce((s,i)=>s+(R[i.k]||0),0);
     h+=`<div><span class="k">Realisasi s.d. ${cut}</span><b>${rp(T)}</b></div><div><span class="k">Sisa</span><b class="${P-T<0?'er':'ok'}">${rp(P-T)}</b></div><div><span class="k">Serapan</span><b>${pct(T,P).toFixed(2)}%</b></div>`}
   el.innerHTML=h}
-A.fs=(lv,v)=>{F[lv]=v;drawFlt();drawTbl()};
+A.fm=(lv,id,on)=>{const l=F[lv],i=l.indexOf(id);if(on&&i<0)l.push(id);if(!on&&i>=0)l.splice(i,1);openLv=lv;drawFlt();drawTbl()};
+A.fall=lv=>{F[lv]=opts(lv).map(o=>o.id);openLv=lv;drawFlt();drawTbl()};
+A.fclr=lv=>{F[lv]=[];openLv=lv;drawFlt();drawTbl()};
+A.fo=d=>{const lv=d.dataset.lv;if(d.open)openLv=lv;else if(openLv===lv)openLv=null};
+A.fsq=inp=>{const t=inp.value.toLowerCase();inp.closest('.mp').querySelectorAll('.mo').forEach(m=>{m.style.display=m.textContent.toLowerCase().includes(t)?'':'none'})};
+document.addEventListener('click',e=>{if(!e.target.closest||e.target.closest('.ms'))return;document.querySelectorAll('.ms[open]').forEach(d=>{d.open=false})});
 A.fdt=v=>{fd=v;drawSum();drawTbl()};
-A.fr=()=>{LV.forEach(([lv])=>F[lv]='');fd='';q='';draw()};
+A.fr=()=>{LV.forEach(([lv])=>F[lv]=[]);fd='';q='';openLv=null;draw()};
 
 const isOpen=(i,ql)=>hasD(i)&&(ex.has(i.k)?ex.get(i.k):!!fd.trim()||(!!ql&&!(i.k+i.u).toLowerCase().includes(ql)&&i.d.some(x=>dtext(x).includes(ql))));
 A.tg=k=>{const i=S.items.find(x=>x.k===k);if(!i)return;ex.set(k,!isOpen(i,q.toLowerCase()));drawTbl()};
