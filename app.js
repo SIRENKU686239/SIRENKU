@@ -61,12 +61,28 @@ function vRing(){
   <div class="st s2"><span class="ic">🧾</span><div class="k">Realisasi s.d. ${cut}</div><div class="v">${rp(T)}</div></div>
   <div class="st s3 ${sisa<0?'neg':''}"><span class="ic">${sisa<0?'🚨':'🐷'}</span><div class="k">Sisa anggaran</div><div class="v ${sisa<0?'er':'ok'}">${rp(sisa)}</div></div>
   <div class="st s4"><span class="ic">📈</span><div class="k">Serapan</div><div class="v">${sp.toFixed(2)}%</div><div class="bar ${sp>100?'over':''}"><i style="width:${Math.min(100,sp)}%"></i></div></div></div>
-  <div class="card"><div class="top"><h2>📋 Rincian per item</h2><input id="q" placeholder="🔍 Cari kode / uraian…" value="${esc(q)}"></div><div class="sc" id="tbl"></div></div>`}
+  <div class="card"><div class="top"><h2>📋 Rincian per item</h2><div class="f"><button class="btn" onclick="A.exAll(true)">⊞ Buka semua rincian</button><button class="btn" onclick="A.exAll(false)">⊟ Tutup semua</button><input id="q" placeholder="🔍 Cari kode / uraian / rincian…" value="${esc(q)}"></div></div><div class="sc" id="tbl"></div></div>`}
+const dl=n=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(n);
+let ex=new Map();
+const hasD=i=>(i.d||[]).length>0;
+const dtext=x=>(x.u+' '+(x.r||'')+' '+(x.g||'')).toLowerCase();
+const isOpen=(i,ql)=>hasD(i)&&(ex.has(i.k)?ex.get(i.k):!!ql&&!(i.k+i.u).toLowerCase().includes(ql)&&i.d.some(x=>dtext(x).includes(ql)));
+A.tg=k=>{const i=S.items.find(x=>x.k===k);if(!i)return;ex.set(k,!isOpen(i,q.toLowerCase()));drawTbl()};
+A.exAll=v=>{ex=new Map(S.items.filter(hasD).map(i=>[i.k,v]));drawTbl()};
+function detHtml(i){
+  const d=i.d,tot=d.reduce((s,x)=>s+x.a,0);let g=null,h=`<table class="dt"><tr><th>Rincian belanja</th><th class="r">Volume</th><th class="r">Harga satuan</th><th class="r">Pagu</th></tr>`;
+  d.forEach(x=>{const xg=x.g||'';
+    if(xg!==g){g=xg;if(g)h+=`<tr class="gr"><td colspan="3">▸ ${esc(g)}</td><td class="r">${rp(d.filter(y=>(y.g||'')===g).reduce((s,y)=>s+y.a,0))}</td></tr>`}
+    h+=`<tr><td class="${xg?'in':''}">${esc(x.u)}${x.r?` <span class="mu">[${esc(x.r)}]</span>`:''}</td><td class="r">${x.v!=null?dl(x.v)+' '+esc(x.s||''):''}</td><td class="r">${rp(x.h)}</td><td class="r">${rp(x.a)}</td></tr>`});
+  if(tot!==i.p)h+=`<tr><td colspan="3" class="wr">⚠ Selisih rincian terhadap pagu akun</td><td class="r wr">${rp(i.p-tot)}</td></tr>`;
+  return h+'</table>'}
 function drawTbl(){
   const R=real(),el=$('tbl');$('q').oninput=e=>{q=e.target.value;drawTbl()};
-  const rows=S.items.filter(i=>(i.k+i.u).toLowerCase().includes(q.toLowerCase()));
+  const ql=q.toLowerCase(),rows=S.items.filter(i=>(i.k+i.u).toLowerCase().includes(ql)||(ql&&(i.d||[]).some(x=>dtext(x).includes(ql))));
   el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu</th><th class="r">Realisasi</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
-  rows.map(i=>{const r=R[i.k]||0,s=i.p-r;return `<tr><td class="code">${esc(i.k)}</td><td>${esc(i.u)}</td><td class="r">${rp(i.p)}</td><td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`}).join('')+'</table>'}
+  rows.map(i=>{const r=R[i.k]||0,s=i.p-r,op=isOpen(i,ql);
+    return `<tr class="${op?'op':''}"><td class="code">${hasD(i)?`<button class="tg" data-k="${esc(i.k)}" onclick="A.tg(this.dataset.k)" aria-expanded="${op}" title="Lihat rincian belanja (${i.d.length})">${op?'▾':'▸'}</button>`:'<span class="tg0"></span>'}${esc(i.k)}</td><td>${esc(i.u)}${hasD(i)?` <span class="mu">· ${i.d.length} rincian</span>`:''}</td><td class="r">${rp(i.p)}</td><td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`+
+    (op?`<tr class="dr"><td></td><td colspan="5">${detHtml(i)}</td></tr>`:'')}).join('')+'</table>'}
 
 function vTrx(){setTimeout(bindT);return vTrx0()+tpView()}
 function vTrx0(){
@@ -231,26 +247,50 @@ async function pdfLines(ab){
 const idr=t=>parseInt(String(t).replace(/[.,]/g,''),10)||0;
 const AMT=/^\d{1,3}(?:[.,]\d{3})+$|^\d+$/;
 function isDipa(lines){return lines.some(l=>l.some(c=>/JUMLAH\s*BIAYA/i.test(c.t)))&&lines.some(l=>/^\d{6}$/.test(l[0]?.t))}
+const VOL=/^([\d.,]+)\s+(\S.*)$/;
+// Satu baris rincian belanja (detil di bawah akun): u=uraian, r=rumus volume [..], v/s=volume & satuan, h=harga satuan, a=jumlah, g=kelompok (">")
+function mkDet(u,vt,h,a,g){
+  const b=/^(.*?)\s*\[([^\]]*)\]\s*$/.exec(u),d={u:(b?b[1]:u).replace(/\s+/g,' ').trim(),h,a},m=VOL.exec(vt||'');
+  if(b&&b[2].trim())d.r=b[2].replace(/\s+/g,' ').trim();
+  if(m){const v=parseFloat(m[1].replace(/,/g,''));if(isFinite(v)){d.v=v;d.s=m[2].trim()}}
+  if(g)d.g=g;return d}
 function parseDipa(lines,name){
-  let pg='',ro='',komp='',kompU='',sub='',subU='',alok=0;
+  let pg='',ro='',komp='',kompU='',sub='',subU='',alok=0,cur=null,grp='',pend=null;
   const M=new Map();
+  const flush=()=>{if(pend){pend.e.d.push(mkDet(pend.u,pend.vt,pend.h,pend.a,pend.g));pend=null}};
   for(const l of lines){
     const f=l[0].t;
+    // baris rincian yang uraiannya terpotong ke 2 baris: [uraian1 harga jumlah] + ["-" volume] + [uraian2]
+    if(pend){
+      if(l.length===2&&f==='-'&&!pend.vt&&VOL.test(l[1].t)){pend.vt=l[1].t;continue}
+      if(l.length===1&&l[0].x0>=95&&l[0].x0<=115&&!/^\(/.test(f)&&!AMT.test(f)&&pend.nc<3){pend.u+=' '+f;pend.nc++;continue}
+      flush()}
     if(/^ALOKASI/i.test(f)){const a=l.slice(1).map(c=>c.t).filter(t=>AMT.test(t));if(a.length)alok=idr(a[a.length-1]);continue}
-    if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f;ro=komp=sub='';continue}
-    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;komp=sub='';continue}
+    if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f;ro=komp=sub='';cur=null;grp='';continue}
+    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;komp=sub='';cur=null;grp='';continue}
+    if(cur){
+      const n=l.length;
+      if(f==='>'){grp=l.slice(1,AMT.test(l[n-1].t)?n-1:n).map(c=>c.t).join(' ');continue}
+      if(f==='-'&&n>=5&&AMT.test(l[n-1].t)&&AMT.test(l[n-2].t)&&VOL.test(l[n-3].t)){
+        cur.d.push(mkDet(l.slice(1,n-3).map(c=>c.t).join(' '),l[n-3].t,idr(l[n-2].t),idr(l[n-1].t),grp));continue}
+      if(f!=='-'&&n>=3&&l[0].x0>=95&&AMT.test(l[n-1].t)&&AMT.test(l[n-2].t)){
+        pend={e:cur,u:l.slice(0,n-2).map(c=>c.t).join(' '),h:idr(l[n-2].t),a:idr(l[n-1].t),g:grp,nc:0,vt:''};continue}}
     const ai=l.map(c=>AMT.test(c.t)).lastIndexOf(true);
     if(ai<1)continue;
     const mid=l.slice(1,ai).map(c=>c.t).join(' ').trim(),amt=idr(l[ai].t);
-    if(/^\d{3}$/.test(f)){komp=f;kompU=mid;sub='';subU='';continue}
-    if(/^[A-Z]{1,2}$/.test(f)&&mid&&komp){sub=f;subU=mid;continue}
+    if(/^\d{3}$/.test(f)){komp=f;kompU=mid;sub='';subU='';cur=null;grp='';continue}
+    if(/^[A-Z]{1,2}$/.test(f)&&mid&&komp){sub=f;subU=mid;cur=null;grp='';continue}
     if(/^\d{6}$/.test(f)&&komp){
-      if(!(amt>0))continue;
+      grp='';
+      if(!(amt>0)){cur=null;continue}
       const k=[pg,ro,komp,sub,f].filter(Boolean).join('.'),
         u=mid+(subU?' — '+subU:'')+(kompU?' ('+kompU+')':''),e=M.get(k);
-      if(e)e.p+=amt;else M.set(k,{k,u,p:amt})}}
+      if(e){e.p+=amt;cur=e}else{cur={k,u,p:amt,d:[]};M.set(k,cur)}}}
+  flush();
   if(!M.size)throw new Error('Format Rincian Kertas Kerja dikenali, tetapi tidak ada baris akun (6 digit) dengan jumlah > 0.');
-  return {name,items:[...M.values()],seg:4,alok}}
+  const items=[...M.values()];
+  let ndet=0,dmis=0;items.forEach(i=>{ndet+=i.d.length;if(i.d.length&&i.d.reduce((x,y)=>x+y.a,0)!==i.p)dmis++});
+  return {name,items,seg:4,alok,ndet,dmis}}
 
 function tableFromLines(lines){
   const hi=lines.findIndex(l=>l.some(c=>/pagu/i.test(c.t)));
@@ -277,15 +317,16 @@ function parseRows(A2,name){
   return {name,items:[...M.values()],seg:seg.length}}
 async function parsePdf(ab,name){const lines=await pdfLines(ab);
   return isDipa(lines)?parseDipa(lines,name):parseRows(tableFromLines(lines),name)}
+const dsig=d=>(d||[]).map(x=>[x.u,x.r||'',x.v??'',x.s||'',x.h,x.a,x.g||''].join('|')).join('\n');
 function vImp(){
-  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v8 (kode program lengkap, mis. 115.01.WA, ikut dalam kode item)</p>
+  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v9 (kode program lengkap ikut dalam kode item; rincian belanja per akun ikut diimpor)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. 115.01.WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf"></div>`;
   if(pre){
-    const old=Object.fromEntries(S.items.map(i=>[i.k,i.p]));let n=0,u=0,s=0;
-    pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++});
+    const old=Object.fromEntries(S.items.map(i=>[i.k,i.p])),om=Object.fromEntries(S.items.map(i=>[i.k,i]));let n=0,u=0,s=0,dn=0;
+    pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++;if(i.d!==undefined&&dsig(i.d)!==dsig((om[i.k]||{}).d))dn++});
     h+=`<div class="card"><h2>👀 Pratinjau: ${esc(pre.name)}</h2>
-    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
+    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.${pre.ndet!=null?`<br>Rincian belanja terbaca: <b>${pre.ndet}</b> baris, ${dn} akun rincian-nya baru/berubah.${pre.dmis?` <span class="er">⚠ ${pre.dmis} akun jumlah rinciannya tidak sama dengan pagu akun.</span>`:' <span class="ok">✓ jumlah rincian sesuai pagu di semua akun</span>'}`:''}<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
     <label><input type="checkbox" id="zero" checked> Hapus item lama yang tidak ada di file ini (data lama dibersihkan)</label><br><br>
     <button class="btn p" onclick="A.apply()">✅ Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
   setTimeout(()=>{const f=$('fi');if(f)f.onchange=()=>{const file=f.files[0];if(!file)return;const r=new FileReader();
@@ -297,9 +338,9 @@ A.apply=async()=>{
   // transaksi berkode lama (tanpa prefix program) dipindah ke kode baru bila cocok tepat satu item
   S.trx.forEach(t=>{if(nk.has(t.k))return;const c=pre.items.filter(i=>i.k.endsWith('.'+t.k));if(c.length===1)mv.push({id:t.id,k:c[0].k})});
   const mvi=new Set(mv.map(m=>m.id));
-  pre.items.forEach(i=>{const o=old.get(i.k);
+  pre.items.forEach(i=>{const o=old.get(i.k),nd=i.d!==undefined?i.d:((o&&o.d)||[]);
     if(!o)ch.push({k:i.k,u:i.u,a:0,b:i.p});else if(o.p!==i.p)ch.push({k:i.k,u:o.u,a:o.p,b:i.p});
-    if(!o||o.p!==i.p||o.u!==i.u)ops.push({k:i.k,u:i.u,p:i.p})});
+    if(!o||o.p!==i.p||o.u!==i.u||dsig(o.d)!==dsig(nd))ops.push({k:i.k,u:i.u,p:i.p,d:nd})});
   if($('zero').checked){const ks=new Set(pre.items.map(i=>i.k));
     const gone=S.items.filter(o=>!ks.has(o.k)),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>gk.has(t.k)&&!mvi.has(t.id)).length;
     if(gone.length&&!confirm(gone.length+' item lama akan dihapus permanen.'+(nt?'\n⚠ '+nt+' transaksi realisasi terkait item itu akan kehilangan induk item (tetap tersimpan tapi tidak terhitung).':'')+'\nLanjutkan?'))return;

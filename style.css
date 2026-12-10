@@ -94,3 +94,17 @@ input,select{background:var(--bg);border:1.5px solid var(--bd);border-radius:11p
 
 @media (max-width:520px){h1{font-size:19px}.st{padding-left:66px}.usr{max-width:150px}}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+
+/* Rincian belanja per akun (expand/collapse) */
+.tg{border:0;background:var(--soft);color:var(--nv);width:24px;height:24px;border-radius:8px;cursor:pointer;margin-right:6px;font-size:13px;line-height:1;vertical-align:middle;padding:0}
+:root[data-theme="dark"] .tg{color:var(--tx)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .tg{color:var(--tx)}}
+.tg0{display:inline-block;width:30px}
+tr.op>td{background:var(--soft)}
+tr.dr>td{background:transparent!important;padding:2px 0 12px}
+.dt{font-size:13px;margin:4px 0 2px;background:var(--bg);border:1px solid var(--bd);border-radius:12px;overflow:hidden}
+.dt th{position:static;background:transparent;font-size:12px;border-radius:0!important}
+.dt td{border-bottom:1px dashed var(--bd)}
+.dt tr:last-child td{border-bottom:0}
+.dt .gr td{font-weight:800;background:var(--soft)}
+.dt td.in{padding-left:22px}
