@@ -16,5 +16,5 @@ export const bendahara = {
 
 // Superadmin: satu-satunya akun yang boleh menghapus transaksi (email harus sama dengan di Firebase Authentication dan firestore.rules).
 export const superadmin = {
-  emails: ["EMAIL_SUPERADMIN@contoh.go.id"]
+  emails: ["provinsikepriperencanaan@gmail.com"]
 };

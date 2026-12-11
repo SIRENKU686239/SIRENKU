@@ -9,7 +9,7 @@ service cloud.firestore {
 
     // GANTI dengan email akun superadmin (sama persis dengan di firebase-config.js)
     function isSuperadmin() {
-      return request.auth != null && request.auth.token.email in ['EMAIL_SUPERADMIN@contoh.go.id'];
+      return request.auth != null && request.auth.token.email in ['provinsikepriperencanaan@gmail.com'];
     }
 
     match /trx/{id} {
