@@ -255,6 +255,7 @@ A.esave=async()=>{if(!ed)return;const a=+ed.a,k=ed.k,d=ed.d;
 A.resub=id=>{const t=S.trx.find(x=>x.id===id);if(!t||stOf(t)!=='rejected')return;
   if(isP()){gid2=id;modal(`<h2>✏️ Perbaiki &amp; ajukan ulang</h2><p class="er" style="font-size:13px"><b>Permintaan bendahara:</b> ${esc(t.rn||'-')}</p>
     <label class="mu" style="font-size:12px;font-weight:700">Nama pengaju *</label><input id="rs_p" value="${esc(pnm||t.pn||'')}">
+    <label class="mu" style="font-size:12px;font-weight:700">No. WhatsApp pengaju *</label><input id="rs_w" type="tel" inputmode="tel" value="${esc(t.pw||PF.pw||'')}" placeholder="08xxxxxxxxxx">
     <label class="mu" style="font-size:12px;font-weight:700">Tanggal</label><input id="rs_d" type="date" value="${esc(t.d)}">
     <label class="mu" style="font-size:12px;font-weight:700">Item anggaran</label><select id="rs_k" style="width:100%;margin-bottom:6px">${S.items.map(i=>`<option value="${esc(i.k)}" ${i.k===t.k?'selected':''}>${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('')}</select>
     <label class="mu" style="font-size:12px;font-weight:700">Keterangan</label><input id="rs_n" value="${esc(t.n||'')}">
@@ -271,7 +272,9 @@ A.del=async id=>{if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun 
 
 // ===== Tampilan akun pengaju (hanya mengajukan transaksi) =====
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-const PF={d:'',k:'',n:'',a:''};
+const PF={d:'',k:'',n:'',a:'',pw:''};
+const normWa=x=>{let d=String(x||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d};
+const waOk=d=>/^62\d{8,13}$/.test(d);
 A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}};
 function vTrxP(){
   if(!PF.d)PF.d=today();
@@ -279,20 +282,24 @@ function vTrxP(){
   return `<div class="card"><h2>📝 Ajukan transaksi ke bendahara</h2>
   <p class="mu" style="margin-top:0">Akun ini dipakai bergantian. Hanya <b>satu orang</b> yang dapat masuk pada satu waktu, jadi klik <b>Keluar</b> setelah selesai.</p>
   <div class="f"><label>Nama pengaju *<input value="${esc(pnm)}" placeholder="Nama Anda" oninput="A.fs('pn',this.value)"></label>
+  <label>No. WhatsApp pengaju *<input type="tel" inputmode="tel" value="${esc(PF.pw)}" placeholder="08xxxxxxxxxx" oninput="A.fs('pw',this.value)"></label>
   <label>Tanggal<input type="date" value="${esc(PF.d)}" oninput="A.fs('d',this.value)"></label>
   <label>Item anggaran<select onchange="A.fs('k',this.value)">${opts}</select></label>
   <label>Keterangan<input value="${esc(PF.n)}" placeholder="Uraian transaksi" oninput="A.fs('n',this.value)"></label>
   <label>Jumlah (Rp)<input type="number" min="0" value="${esc(PF.a)}" oninput="A.fs('a',this.value)"></label>
   <button class="btn p" onclick="A.addP()">📤 Ajukan ke bendahara</button></div></div>`+vApv()}
 A.addP=async()=>{if(!isP())return;const a=+PF.a,pn=(pnm||'').trim();
-  if(!pn||!PF.k||!PF.d||!(a>0))return alert('Lengkapi nama pengaju, tanggal, item, dan jumlah.');
+  const pw=normWa(PF.pw);
+  if(!pn||!PF.k||!PF.d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
+  if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
   if(!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
-  const t={d:PF.d,k:PF.k,n:PF.n,a,by:user.email,pn,st:'pending',sid:SID};
+  const t={d:PF.d,k:PF.k,n:PF.n,a,by:user.email,pn,pw,st:'pending',sid:SID};
   try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.n='';PF.a='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
-A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,pn=$('rs_p').value.trim(),d=$('rs_d').value,k=$('rs_k').value;
-  if(!pn||!k||!d||!(a>0))return alert('Lengkapi nama pengaju, tanggal, item, dan jumlah.');
-  try{await updateDoc(doc(db,'trx',id),{d,k,n:$('rs_n').value,a,pn,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
-    waModal({d,k,n:$('rs_n').value,a,by:user.email,pn})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
+A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,pn=$('rs_p').value.trim(),d=$('rs_d').value,k=$('rs_k').value,pw=normWa($('rs_w').value);
+  if(!pn||!k||!d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
+  if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
+  try{await updateDoc(doc(db,'trx',id),{d,k,n:$('rs_n').value,a,pn,pw,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
+    PF.pw=pw;waModal({d,k,n:$('rs_n').value,a,by:user.email,pn,pw})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
 let gid2=null;
 
 // ===== Menu Persetujuan Bendahara =====
@@ -300,7 +307,7 @@ function vApv(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),B=isB();
   const P=S.trx.filter(t=>stOf(t)==='pending').sort((a,b)=>a.d.localeCompare(b.d)),Rj=S.trx.filter(t=>stOf(t)==='rejected').sort((a,b)=>b.d.localeCompare(a.d)).slice(0,20);
   const mine=t=>(t.by||'').toLowerCase()===(user.email||'').toLowerCase();
-  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}</td><td class="r">${rp(t.a)}</td><td>${act}</td></tr>`;
+  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}</td><td class="r">${rp(t.a)}</td><td>${act}</td></tr>`;
   const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>';
   const cP=`<div class="card"><div class="top"><h2>✅ Persetujuan transaksi ${P.length?`<span class="chip">${P.length} menunggu · ${rp(P.reduce((s,t)=>s+t.a,0))}</span>`:''}</h2>${B&&P.length?'<button class="btn p" onclick="A.apAll()">✅ Setujui semua</button>':''}</div>
   <p class="mu">${B?'Anda masuk sebagai bendahara. Transaksi yang disetujui langsung dihitung sebagai realisasi dan masuk rekap transaksi. Jika ditolak, tulis alasan dan perbaikan yang diminta agar pengaju dapat memperbaikinya.':'Hanya akun bendahara yang dapat menyetujui atau menolak. Anda dapat memantau statusnya di sini.'}</p>
@@ -311,7 +318,7 @@ function vApv(){
 A.ap=async id=>{if(!isB())return;const t=S.trx.find(x=>x.id===id);if(!t)return;
   try{await updateDoc(doc(db,'trx',id),{st:'approved',ab:user.email,ats:serverTimestamp()});if(t.d>cut){cut=t.d;draw()}}catch(e){alert('Gagal menyetujui: '+e.message)}};
 let rjid=null;
-function waRej(t){const w=String((waAkun||{})[nm(t.by)]||'').replace(/\D/g,'');
+function waRej(t){const w=normWa(t.pw||(waAkun||{})[nm(t.by)]||'');
   const msg=`*SIRENKU - Transaksi DITOLAK Bendahara*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\n\n*Alasan / perbaikan yang diminta:*\n${t.rn||'-'}\n\nDitolak oleh: ${nm(user.email)}\nSilakan perbaiki dan ajukan ulang di aplikasi SIRENKU:\n${appUrl()}`;
   return 'https://wa.me/'+w+'?text='+encodeURIComponent(msg)}
 A.rj=id=>{if(!isB())return;rjid=id;const t=S.trx.find(x=>x.id===id);if(!t)return;
@@ -323,7 +330,7 @@ A.rjok=async()=>{const e=$('rjt');if(!e)return;const r=e.value.trim();if(r.lengt
   const t=S.trx.find(x=>x.id===rjid);if(!t)return;
   try{await updateDoc(doc(db,'trx',rjid),{st:'rejected',rn:r,ab:user.email,ats:serverTimestamp()});
     const t2={...t,st:'rejected',rn:r};
-    modal(`<h2>✅ Penolakan tersimpan</h2><p>Alasan sudah masuk ke akun <b>${esc(who(t))}</b> (muncul sebagai pemberitahuan di aplikasinya). Kirim juga lewat WhatsApp agar segera diketahui:</p>
+    modal(`<h2>✅ Penolakan tersimpan</h2><p>Alasan sudah masuk ke akun <b>${esc(who(t))}</b> dan tampil sebagai pemberitahuan di aplikasinya. ${t.pw?`Klik tombol di bawah untuk mengirim info ke WhatsApp pengaju (<b>+${esc(normWa(t.pw))}</b>):`:'Kirim juga lewat WhatsApp agar segera diketahui:'}</p>
     <div class="f"><a class="btn wa" href="${esc(waRej(t2))}" target="_blank" rel="noopener" onclick="setTimeout(A.cm,300)">📲 Kirim info ke WhatsApp pengaju</a><button class="btn" onclick="A.cm()">Tutup</button></div>`)
   }catch(x){alert('Gagal menolak: '+x.message)}};
 A.apAll=async()=>{if(!isB())return;const P=S.trx.filter(t=>stOf(t)==='pending');if(!P.length)return;
