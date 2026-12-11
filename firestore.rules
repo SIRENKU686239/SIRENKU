@@ -20,7 +20,9 @@ service cloud.firestore {
       // Hanya bendahara yang boleh mengubah status menjadi approved / rejected.
       allow update: if request.auth != null
         && (isBendahara()
-            || request.resource.data.get('st', 'approved') == resource.data.get('st', 'approved'));
+            || request.resource.data.get('st', 'approved') == resource.data.get('st', 'approved')
+            // Pengaju boleh mengajukan ulang transaksi yang ditolak (rejected -> pending).
+            || (resource.data.get('st', 'approved') == 'rejected' && request.resource.data.get('st', 'approved') == 'pending'));
       // Hanya superadmin yang boleh menghapus transaksi.
       allow delete: if isSuperadmin();
     }

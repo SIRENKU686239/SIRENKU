@@ -19,4 +19,8 @@ export const akun = {
 // Hak akses (mengacu ke akun di atas; harus sama dengan firestore.rules)
 export const superadmin = { emails: [akun.superadmin] };
 // Nomor WhatsApp bendahara: format 62xxxxxxxxxx, tanpa + dan tanpa 0 di depan.
-export const bendahara = { emails: [akun.bendahara], wa: "6282286084855" };
+export const bendahara = { emails: [akun.bendahara], wa: "628XXXXXXXXXX" };
+
+// (Opsional) Nomor WhatsApp tiap pengguna agar info penolakan terkirim langsung ke pengaju. Format 62xxxxxxxxxx.
+// Contoh: { superadmin: "6281234567890", budi: "6282111112222" }. Jika kosong, WhatsApp terbuka dan bendahara memilih kontaknya sendiri.
+export const waAkun = {};
