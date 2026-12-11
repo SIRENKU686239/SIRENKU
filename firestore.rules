@@ -4,7 +4,7 @@ service cloud.firestore {
 
     // GANTI dengan email akun bendahara (sama persis dengan di firebase-config.js)
     function isBendahara() {
-      return request.auth != null && request.auth.token.email in ['EMAIL_BENDAHARA@contoh.go.id'];
+      return request.auth != null && request.auth.token.email in ['bendahara@sirenku.app'];
     }
 
     // GANTI dengan email akun superadmin (sama persis dengan di firebase-config.js)

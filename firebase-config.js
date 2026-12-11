@@ -8,13 +8,15 @@ export const firebaseConfig = {
   appId: "1:903251601860:web:13390226fb285878131c91"
 };
 
-// Akun bendahara: email (harus sama dengan akun di Firebase Authentication) dan nomor WhatsApp (format 62xxxxxxxxxx, tanpa + atau 0 di depan).
-export const bendahara = {
-  emails: ["EMAIL_BENDAHARA@contoh.go.id"],
-  wa: "628XXXXXXXXXX"
+// Login memakai NAMA PENGGUNA. Firebase tetap butuh email, jadi nama pengguna dipetakan ke email di bawah.
+// Nama pengguna yang tidak terdaftar di sini otomatis dianggap  <nama>@DOMAIN  (mis. "bendahara" -> bendahara@sirenku.app).
+export const DOMAIN = "sirenku.app";
+export const akun = {
+  superadmin: "provinsikepriperencanaan@gmail.com",  // akun lama, kata sandi tetap sama
+  bendahara: "bendahara@sirenku.app"
 };
 
-// Superadmin: satu-satunya akun yang boleh menghapus transaksi (email harus sama dengan di Firebase Authentication dan firestore.rules).
-export const superadmin = {
-  emails: ["provinsikepriperencanaan@gmail.com"]
-};
+// Hak akses (mengacu ke akun di atas; harus sama dengan firestore.rules)
+export const superadmin = { emails: [akun.superadmin] };
+// Nomor WhatsApp bendahara: format 62xxxxxxxxxx, tanpa + dan tanpa 0 di depan.
+export const bendahara = { emails: [akun.bendahara], wa: "628XXXXXXXXXX" };
