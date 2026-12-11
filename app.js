@@ -1,7 +1,7 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import {firebaseConfig,bendahara,superadmin,akun,DOMAIN,waAkun} from "./firebase-config.js";
+import {getFirestore,runTransaction,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {firebaseConfig,bendahara,superadmin,akun,DOMAIN,waAkun,pengaju} from "./firebase-config.js";
 
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
@@ -23,14 +23,35 @@ function installBtn(){if(standalone)return'';
   if(/iphone|ipad|ipod/i.test(navigator.userAgent))return '<span class="mu">iPhone: Safari → Bagikan → Tambah ke Layar Utama</span>';
   return ''}
 
-onAuthStateChanged(auth,u=>{
-  user=u;cutInit=false;unsub.forEach(f=>f());unsub=[];
-  if(!u)return login();
+// ===== Kunci sesi akun pengaju (hanya 1 orang pada satu waktu) =====
+const SID=Math.random().toString(36).slice(2)+Date.now().toString(36),STALE=120000;
+const sref=()=>doc(db,'sesi','pengaju');
+let hbT=null,sUn=null,pnm='',lmsg='';
+const hhmm=ms=>new Date(ms).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
+async function claimSession(){
+  try{return await runTransaction(db,async tx=>{const s=await tx.get(sref()),d=s.exists()?s.data():null;
+    if(d&&d.sid!==SID&&Date.now()-(d.hb||0)<STALE)return {ok:false,who:d.who||'',since:d.since||d.hb};
+    tx.set(sref(),{sid:SID,hb:Date.now(),since:(d&&d.sid===SID&&d.since)||Date.now(),who:pnm});return {ok:true}})}
+  catch(e){return {ok:false,err:e.message}}}
+const beat=()=>updateDoc(sref(),{hb:Date.now(),who:pnm}).catch(()=>{});
+function startSession(){stopSession();hbT=setInterval(beat,30000);
+  sUn=onSnapshot(sref(),s=>{const d=s.data();if(d&&d.sid!==SID){lmsg='Sesi Anda berakhir karena akun pengaju dipakai oleh orang lain.';stopSession();signOut(auth)}},()=>{})}
+function stopSession(){if(hbT)clearInterval(hbT);hbT=null;if(sUn)sUn();sUn=null}
+async function releaseSession(){stopSession();try{await runTransaction(db,async tx=>{const s=await tx.get(sref());if(s.exists()&&s.data().sid===SID)tx.delete(sref())})}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sUn)beat()});
+
+onAuthStateChanged(auth,async u=>{
+  stopSession();user=u;cutInit=false;unsub.forEach(f=>f());unsub=[];
+  if(!u){const m=lmsg;lmsg='';return login(m)}
+  if(isP()){tab='trx';
+    const r=await claimSession();
+    if(!r.ok){lmsg=r.err?'Gagal memeriksa sesi: '+r.err:`Akun pengaju sedang dipakai${r.who?' oleh '+r.who:''} sejak ${hhmm(r.since)}. Silakan coba lagi setelah pengguna tersebut keluar.`;user=null;return signOut(auth)}
+    startSession()}
   const watch=(name,ord)=>unsub.push(onSnapshot(query(collection(db,name),...(ord?[orderBy(ord,'desc')]:[])),
     s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='trx'&&!cutInit){cutInit=true;const mx=S.trx.reduce((m,t)=>t.d>m?t.d:m,'');if(mx>cut)cut=mx}
       if(name==='items')S.items.sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}));draw()},
     e=>alert('Gagal membaca '+name+': '+e.message)));
-  watch('items');watch('trx');watch('rev','ts');draw();
+  watch('items');watch('trx');if(!isP())watch('rev','ts');draw();
 });
 
 function login(msg=''){
@@ -43,16 +64,16 @@ A.login=async()=>{try{await signInWithEmailAndPassword(auth,toEmail($('em').valu
 
 function draw(){
   if(!user)return;
-  const T=[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];
+  const T=isP()?[['trx','Ajukan Transaksi','📝']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isP())tab='trx';
   $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
-  <label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>
+  ${isP()?'':`<label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>`}
   ${installBtn()}<span class="usr">👤 ${esc(nm(user.email))}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
   <nav class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')"><span class="ti">${t[2]}</span>${t[1]}${t[0]==='apv'&&tabBadge()?` <span class="chip">${tabBadge()}</span>`:''}</button>`).join('')}</nav>
   ${banner()}<div id="main">${{ring:vRing,trx:vTrx,apv:vApv,imp:vImp,rev:vRev}[tab]()}</div>`;
-  $('cut').onchange=e=>{cut=e.target.value||cut;draw()};
+  if($('cut'))$('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring'){drawFlt();drawTbl()}
 }
-A.go=t=>{tab=t;ed=null;draw()};A.out=()=>signOut(auth);
+A.go=t=>{tab=t;ed=null;draw()};A.out=async()=>{if(isP())await releaseSession();signOut(auth)};
 
 function vRing(){
   const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
@@ -156,8 +177,10 @@ const npend=()=>S.trx.filter(t=>stOf(t)==='pending').length;
 const isSA=()=>!!user&&(superadmin.emails||[]).some(e=>e.toLowerCase()===(user.email||'').toLowerCase());
 const myRej=()=>user?S.trx.filter(t=>stOf(t)==='rejected'&&(t.by||'').toLowerCase()===(user.email||'').toLowerCase()):[];
 const tabBadge=()=>isB()?npend():myRej().length;
-function banner(){if(isB()||tab==='apv')return '';const r=myRej();if(!r.length)return '';
+function banner(){if(isB()||isP()||tab==='apv')return '';const r=myRej();if(!r.length)return '';
   return `<div class="card rjb"><h2>❌ ${r.length} transaksi Anda ditolak bendahara</h2>${r.slice(0,3).map(t=>`<p style="margin:4px 0"><b>${rp(t.a)}</b> · ${esc(t.n||t.k)}<br><span class="er">Perbaikan yang diminta: ${esc(t.rn||'-')}</span></p>`).join('')}${r.length>3?`<p class="mu">…dan ${r.length-3} lainnya.</p>`:''}<button class="btn p" onclick="A.go('apv')">✏️ Lihat &amp; perbaiki</button></div>`}
+const isP=()=>!!user&&(pengaju.emails||[]).some(e=>e.toLowerCase()===(user.email||'').toLowerCase());
+const who=t=>nm(t.by)+(t.pn?' ('+t.pn+')':'');
 const isB=()=>!!user&&(bendahara.emails||[]).some(e=>e.toLowerCase()===(user.email||'').toLowerCase());
 const PWH='e93649403dcd57eff91c9f8bd9e13a0c5c2f0a7db3d28968dbd51b3855596245';
 const sha=async x=>[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(x)))].map(b=>b.toString(16).padStart(2,'0')).join('');
@@ -170,7 +193,7 @@ const stChip=t=>stOf(t)==='pending'?'<br><span class="chip">⏳ menunggu persetu
 const itemName=k=>(S.items.find(i=>i.k===k)||{}).u||'';
 const appUrl=()=>location.origin+location.pathname;
 function waLink(t){
-  const msg=`*SIRENKU - Permohonan Persetujuan Transaksi*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\nDiajukan oleh: ${nm(t.by||user.email)}\n\nMohon diperiksa dan disetujui di aplikasi SIRENKU:\n${appUrl()}`;
+  const msg=`*SIRENKU - Permohonan Persetujuan Transaksi*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\nDiajukan oleh: ${who(t)}\n\nMohon diperiksa dan disetujui di aplikasi SIRENKU:\n${appUrl()}`;
   return 'https://wa.me/'+String(bendahara.wa||'').replace(/\D/g,'')+'?text='+encodeURIComponent(msg)}
 function waModal(t){
   modal(`<h2>✅ Terkirim ke akun bendahara</h2><p>Transaksi <b>${rp(t.a)}</b> sudah masuk ke daftar persetujuan bendahara. Transaksi baru dihitung sebagai realisasi setelah disetujui.</p>
@@ -188,7 +211,7 @@ A.gedit=()=>{closeM();A.edit(gid)};
 A.gdel=async()=>{closeM();if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun superadmin.');await A.del(gid)};
 
 // ===== Menu Transaksi =====
-function vTrx(){setTimeout(bindT);return vTrx0()+tpView()}
+function vTrx(){if(isP())return vTrxP();setTimeout(bindT);return vTrx0()+tpView()}
 function vTrx0(){
   const opts=S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
   const tot=S.trx.filter(t=>t.d<=cut&&stOf(t)==='approved').reduce((s,t)=>s+t.a,0);
@@ -229,7 +252,15 @@ A.esave=async()=>{if(!ed)return;const a=+ed.a,k=ed.k,d=ed.d;
   if(!S.items.some(i=>i.k===k))return alert('Kode item tidak dikenal. Pilih salah satu dari daftar saat mengetik.');
   const rs=!!ed.resub,u={d,k,n:ed.n,a,eby:user.email,ets:serverTimestamp()};if(rs){u.st='pending';u.rn='';u.ab=''}
   try{await updateDoc(doc(db,'trx',ed.id),u);om.add(d.slice(0,7));const t0=S.trx.find(x=>x.id===ed.id)||{};ed=null;if(d>cut)cut=d;draw();if(rs)waModal({d,k,n:u.n,a,by:t0.by||user.email})}catch(e){alert('Gagal menyimpan: '+e.message)}};
-A.resub=id=>{const t=S.trx.find(x=>x.id===id);if(!t||stOf(t)!=='rejected')return;ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,resub:true};om.add(t.d.slice(0,7));tab='trx';draw()};
+A.resub=id=>{const t=S.trx.find(x=>x.id===id);if(!t||stOf(t)!=='rejected')return;
+  if(isP()){gid2=id;modal(`<h2>✏️ Perbaiki &amp; ajukan ulang</h2><p class="er" style="font-size:13px"><b>Permintaan bendahara:</b> ${esc(t.rn||'-')}</p>
+    <label class="mu" style="font-size:12px;font-weight:700">Nama pengaju *</label><input id="rs_p" value="${esc(pnm||t.pn||'')}">
+    <label class="mu" style="font-size:12px;font-weight:700">Tanggal</label><input id="rs_d" type="date" value="${esc(t.d)}">
+    <label class="mu" style="font-size:12px;font-weight:700">Item anggaran</label><select id="rs_k" style="width:100%;margin-bottom:6px">${S.items.map(i=>`<option value="${esc(i.k)}" ${i.k===t.k?'selected':''}>${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('')}</select>
+    <label class="mu" style="font-size:12px;font-weight:700">Keterangan</label><input id="rs_n" value="${esc(t.n||'')}">
+    <label class="mu" style="font-size:12px;font-weight:700">Jumlah (Rp)</label><input id="rs_a" type="number" min="0" value="${esc(t.a)}">
+    <div class="f"><button class="btn p" onclick="A.resubP()">📤 Ajukan ulang</button><button class="btn" onclick="A.cm()">Batal</button></div>`);return}
+ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,resub:true};om.add(t.d.slice(0,7));tab='trx';draw()};
 A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value,kb=$('tb').checked;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
   if(kb&&!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
@@ -238,12 +269,38 @@ A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value,kb=$('tb'
     if(kb){draw();waModal(t)}else if(d>cut){cut=d;draw()}}catch(e){alert(e.message)}};
 A.del=async id=>{if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun superadmin.');if(confirm('Hapus transaksi ini?'))try{await deleteDoc(doc(db,'trx',id))}catch(e){alert('Gagal menghapus: '+e.message)}};
 
+// ===== Tampilan akun pengaju (hanya mengajukan transaksi) =====
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+const PF={d:'',k:'',n:'',a:''};
+A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}};
+function vTrxP(){
+  if(!PF.d)PF.d=today();
+  const opts='<option value="">— pilih item anggaran —</option>'+S.items.map(i=>`<option value="${esc(i.k)}" ${PF.k===i.k?'selected':''}>${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
+  return `<div class="card"><h2>📝 Ajukan transaksi ke bendahara</h2>
+  <p class="mu" style="margin-top:0">Akun ini dipakai bergantian. Hanya <b>satu orang</b> yang dapat masuk pada satu waktu, jadi klik <b>Keluar</b> setelah selesai.</p>
+  <div class="f"><label>Nama pengaju *<input value="${esc(pnm)}" placeholder="Nama Anda" oninput="A.fs('pn',this.value)"></label>
+  <label>Tanggal<input type="date" value="${esc(PF.d)}" oninput="A.fs('d',this.value)"></label>
+  <label>Item anggaran<select onchange="A.fs('k',this.value)">${opts}</select></label>
+  <label>Keterangan<input value="${esc(PF.n)}" placeholder="Uraian transaksi" oninput="A.fs('n',this.value)"></label>
+  <label>Jumlah (Rp)<input type="number" min="0" value="${esc(PF.a)}" oninput="A.fs('a',this.value)"></label>
+  <button class="btn p" onclick="A.addP()">📤 Ajukan ke bendahara</button></div></div>`+vApv()}
+A.addP=async()=>{if(!isP())return;const a=+PF.a,pn=(pnm||'').trim();
+  if(!pn||!PF.k||!PF.d||!(a>0))return alert('Lengkapi nama pengaju, tanggal, item, dan jumlah.');
+  if(!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
+  const t={d:PF.d,k:PF.k,n:PF.n,a,by:user.email,pn,st:'pending',sid:SID};
+  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.n='';PF.a='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
+A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,pn=$('rs_p').value.trim(),d=$('rs_d').value,k=$('rs_k').value;
+  if(!pn||!k||!d||!(a>0))return alert('Lengkapi nama pengaju, tanggal, item, dan jumlah.');
+  try{await updateDoc(doc(db,'trx',id),{d,k,n:$('rs_n').value,a,pn,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
+    waModal({d,k,n:$('rs_n').value,a,by:user.email,pn})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
+let gid2=null;
+
 // ===== Menu Persetujuan Bendahara =====
 function vApv(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),B=isB();
   const P=S.trx.filter(t=>stOf(t)==='pending').sort((a,b)=>a.d.localeCompare(b.d)),Rj=S.trx.filter(t=>stOf(t)==='rejected').sort((a,b)=>b.d.localeCompare(a.d)).slice(0,20);
   const mine=t=>(t.by||'').toLowerCase()===(user.email||'').toLowerCase();
-  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(nm(t.by))}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}</td><td class="r">${rp(t.a)}</td><td>${act}</td></tr>`;
+  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}</td><td class="r">${rp(t.a)}</td><td>${act}</td></tr>`;
   const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>';
   const cP=`<div class="card"><div class="top"><h2>✅ Persetujuan transaksi ${P.length?`<span class="chip">${P.length} menunggu · ${rp(P.reduce((s,t)=>s+t.a,0))}</span>`:''}</h2>${B&&P.length?'<button class="btn p" onclick="A.apAll()">✅ Setujui semua</button>':''}</div>
   <p class="mu">${B?'Anda masuk sebagai bendahara. Transaksi yang disetujui langsung dihitung sebagai realisasi dan masuk rekap transaksi. Jika ditolak, tulis alasan dan perbaikan yang diminta agar pengaju dapat memperbaikinya.':'Hanya akun bendahara yang dapat menyetujui atau menolak. Anda dapat memantau statusnya di sini.'}</p>
@@ -258,7 +315,7 @@ function waRej(t){const w=String((waAkun||{})[nm(t.by)]||'').replace(/\D/g,'');
   const msg=`*SIRENKU - Transaksi DITOLAK Bendahara*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\n\n*Alasan / perbaikan yang diminta:*\n${t.rn||'-'}\n\nDitolak oleh: ${nm(user.email)}\nSilakan perbaiki dan ajukan ulang di aplikasi SIRENKU:\n${appUrl()}`;
   return 'https://wa.me/'+w+'?text='+encodeURIComponent(msg)}
 A.rj=id=>{if(!isB())return;rjid=id;const t=S.trx.find(x=>x.id===id);if(!t)return;
-  modal(`<h2>❌ Tolak transaksi</h2><p><b>${rp(t.a)}</b> · ${esc(t.n||t.k)}<br><span class="mu" style="font-size:12.5px">diajukan oleh ${esc(nm(t.by))}</span></p>
+  modal(`<h2>❌ Tolak transaksi</h2><p><b>${rp(t.a)}</b> · ${esc(t.n||t.k)}<br><span class="mu" style="font-size:12.5px">diajukan oleh ${esc(who(t))}</span></p>
   <label class="mu" style="font-size:12.5px;font-weight:700">Alasan penolakan dan perbaikan yang diminta *</label>
   <textarea id="rjt" rows="4" placeholder="Contoh: Nominal tidak sesuai SPP. Mohon perbaiki jumlah menjadi Rp ... dan lampirkan nomor SPP."></textarea><p class="er" id="rjerr"></p>
   <div class="f"><button class="btn d" onclick="A.rjok()">❌ Tolak &amp; simpan</button><button class="btn" onclick="A.cm()">Batal</button></div>`);setTimeout(()=>{const e=$('rjt');if(e)e.focus()},50)};
@@ -266,7 +323,7 @@ A.rjok=async()=>{const e=$('rjt');if(!e)return;const r=e.value.trim();if(r.lengt
   const t=S.trx.find(x=>x.id===rjid);if(!t)return;
   try{await updateDoc(doc(db,'trx',rjid),{st:'rejected',rn:r,ab:user.email,ats:serverTimestamp()});
     const t2={...t,st:'rejected',rn:r};
-    modal(`<h2>✅ Penolakan tersimpan</h2><p>Alasan sudah masuk ke akun <b>${esc(nm(t.by))}</b> (muncul sebagai pemberitahuan di aplikasinya). Kirim juga lewat WhatsApp agar segera diketahui:</p>
+    modal(`<h2>✅ Penolakan tersimpan</h2><p>Alasan sudah masuk ke akun <b>${esc(who(t))}</b> (muncul sebagai pemberitahuan di aplikasinya). Kirim juga lewat WhatsApp agar segera diketahui:</p>
     <div class="f"><a class="btn wa" href="${esc(waRej(t2))}" target="_blank" rel="noopener" onclick="setTimeout(A.cm,300)">📲 Kirim info ke WhatsApp pengaju</a><button class="btn" onclick="A.cm()">Tutup</button></div>`)
   }catch(x){alert('Gagal menolak: '+x.message)}};
 A.apAll=async()=>{if(!isB())return;const P=S.trx.filter(t=>stOf(t)==='pending');if(!P.length)return;

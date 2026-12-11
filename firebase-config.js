@@ -13,7 +13,8 @@ export const firebaseConfig = {
 export const DOMAIN = "sirenku.app";
 export const akun = {
   superadmin: "provinsikepriperencanaan@gmail.com",  // akun lama, kata sandi tetap sama
-  bendahara: "bendahara@sirenku.app"
+  bendahara: "bendahara@sirenku.app",
+  pengaju: "pengaju@sirenku.app"   // akun bersama untuk pengaju (hanya 1 orang pada satu waktu)
 };
 
 // Hak akses (mengacu ke akun di atas; harus sama dengan firestore.rules)
@@ -24,3 +25,6 @@ export const bendahara = { emails: [akun.bendahara], wa: "628XXXXXXXXXX" };
 // (Opsional) Nomor WhatsApp tiap pengguna agar info penolakan terkirim langsung ke pengaju. Format 62xxxxxxxxxx.
 // Contoh: { superadmin: "6281234567890", budi: "6282111112222" }. Jika kosong, WhatsApp terbuka dan bendahara memilih kontaknya sendiri.
 export const waAkun = {};
+
+// Akun pengaju: hanya bisa mengajukan transaksi (selalu menunggu persetujuan bendahara).
+export const pengaju = { emails: [akun.pengaju] };
