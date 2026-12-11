@@ -14,7 +14,8 @@ export const DOMAIN = "sirenku.app";
 export const akun = {
   superadmin: "provinsikepriperencanaan@gmail.com",  // akun lama, kata sandi tetap sama
   bendahara: "bendahara@sirenku.app",
-  pengaju: "pengaju@sirenku.app"   // akun bersama untuk pengaju (hanya 1 orang pada satu waktu)
+  pengaju: "pengaju@sirenku.app",  // akun bersama untuk pengaju (hanya 1 orang pada satu waktu)
+  catatspby: "catatspby@sirenku.app" // akun Catat SPBY (mengisi No. SPP)
 };
 
 // Hak akses (mengacu ke akun di atas; harus sama dengan firestore.rules)
@@ -28,3 +29,6 @@ export const waAkun = {};
 
 // Akun pengaju: hanya bisa mengajukan transaksi (selalu menunggu persetujuan bendahara).
 export const pengaju = { emails: [akun.pengaju] };
+
+// Akun Catat SPBY: mengisi No. SPP agar transaksi yang disetujui sah masuk realisasi.
+export const catatspby = { emails: [akun.catatspby] };

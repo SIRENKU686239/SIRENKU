@@ -7,6 +7,12 @@ service cloud.firestore {
     function isSuperadmin() { return request.auth != null && request.auth.token.email in ['provinsikepriperencanaan@gmail.com']; }
     function isPengaju()    { return request.auth != null && request.auth.token.email in ['pengaju@sirenku.app']; }
 
+    function isSpby()       { return request.auth != null && request.auth.token.email in ['catatspby@sirenku.app']; }
+    function isUmum()       { return request.auth != null && !isPengaju() && !isSpby(); }
+    function statusLama()   { return resource.data.get('st', 'approved'); }
+    function statusBaru()   { return request.resource.data.get('st', 'approved'); }
+    function berubah()      { return request.resource.data.diff(resource.data).affectedKeys(); }
+
     // Pengaju hanya boleh menulis jika sesinya adalah sesi aktif (kunci 1 pengguna).
     function sesiAktif() {
       return exists(/databases/$(database)/documents/sesi/pengaju)
@@ -24,21 +30,29 @@ service cloud.firestore {
         isBendahara()
         // Pengaju: selalu berstatus pending dan harus pemegang sesi aktif.
         || (isPengaju() && request.resource.data.get('st', '') == 'pending' && sesiAktif())
-        // Pengguna lain: langsung sah (tanpa st) atau pending.
-        || (!isPengaju() && (!('st' in request.resource.data) || request.resource.data.st == 'pending'))
+        // Pengguna lain: harus pending.
+        || (isUmum() && request.resource.data.get('st', '') == 'pending')
+        // Superadmin boleh mencatat langsung sah (data lama).
+        || (isSuperadmin() && !('st' in request.resource.data))
       );
 
       allow update: if request.auth != null && (
         isBendahara()
+        // Catat SPBY: hanya mengisi No. SPP pada transaksi yang sudah disetujui bendahara.
+        || (isSpby()
+            && statusLama() == 'spby' && statusBaru() == 'approved'
+            && berubah().hasOnly(['st', 'spp', 'spb', 'spt'])
+            && request.resource.data.get('spp', '') != '')
         // Pengaju hanya boleh mengajukan ulang transaksi yang ditolak.
-        || (isPengaju()
-            && resource.data.get('st', 'approved') == 'rejected'
-            && request.resource.data.get('st', 'approved') == 'pending'
-            && sesiAktif())
-        // Pengguna lain: tidak boleh mengubah status, kecuali rejected -> pending.
-        || (!isPengaju() && (
-              request.resource.data.get('st', 'approved') == resource.data.get('st', 'approved')
-              || (resource.data.get('st', 'approved') == 'rejected' && request.resource.data.get('st', 'approved') == 'pending')))
+        || (isPengaju() && statusLama() == 'rejected' && statusBaru() == 'pending' && sesiAktif())
+        // Impor RAB: memindahkan transaksi ke kode item baru.
+        || (isUmum() && berubah().hasOnly(['k']))
+        // Koreksi biasa: tidak boleh mengubah status (kecuali rejected -> pending) atau data metode bayar.
+        || (isUmum()
+            && statusLama() != 'spby'
+            && (resource.data.get('mid', '') == '' || isSuperadmin())
+            && !berubah().hasAny(['mid', 'mj', 'mke', 'spp'])
+            && (statusBaru() == statusLama() || (statusLama() == 'rejected' && statusBaru() == 'pending')))
       );
 
       // Hanya superadmin yang boleh menghapus transaksi.
@@ -47,11 +61,18 @@ service cloud.firestore {
 
     match /items/{id} {
       allow read: if request.auth != null;
-      allow write: if request.auth != null && !isPengaju();
+      allow write: if isUmum();
     }
 
     match /rev/{id} {
-      allow read, write: if request.auth != null && !isPengaju();
+      allow read: if request.auth != null && !isPengaju();
+      allow write: if isUmum();
+    }
+
+    // Saldo metode bayar: hanya bendahara yang mengisi.
+    match /metode/{id} {
+      allow read: if request.auth != null && !isPengaju();
+      allow write: if isBendahara();
     }
   }
 }
