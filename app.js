@@ -64,7 +64,7 @@ A.login=async()=>{try{await signInWithEmailAndPassword(auth,toEmail($('em').valu
 
 function draw(){
   if(!user)return;
-  const T=isP()?[['trx','Ajukan Transaksi','📝']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(!T.some(t=>t[0]===tab))tab=T[0][0];
+  let T=isP()?[['trx','Ajukan Transaksi','📝']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
   $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
   ${isP()?'':`<label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>`}
   ${installBtn()}<span class="usr">👤 ${esc(nm(user.email))}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
@@ -77,7 +77,7 @@ A.go=t=>{tab=t;ed=null;draw()};A.out=async()=>{if(isP())await releaseSession();s
 
 function vRing(){
   const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
-  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Celengan masih kosong</h2><p class="mu">Belum ada data pagu. Impor file RAB Excel atau FA Detail SAKTI di menu “Impor RAB / FA Detail”.</p><button class="btn p" onclick="A.go('imp')">📥 Buka menu impor</button></div>`;
+  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Celengan masih kosong</h2><p class="mu">Belum ada data pagu.${isB()||isC()?' Minta superadmin mengimpor file RAB atau FA Detail SAKTI.':' Impor file RAB Excel atau FA Detail SAKTI di menu “Impor RAB / FA Detail”.'}</p>${isB()||isC()?'':`<button class="btn p" onclick="A.go('imp')">📥 Buka menu impor</button>`}</div>`;
   const sisa=P-T,sp=pct(T,P);
   return `<div class="stats">
   <div class="st s1"><span class="ic">💰</span><div class="k">Pagu anggaran</div><div class="v">${rp(P)}</div></div>
