@@ -1,9 +1,32 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+
+    // GANTI dengan email akun bendahara (sama persis dengan di firebase-config.js)
+    function isBendahara() {
+      return request.auth != null && request.auth.token.email in ['EMAIL_BENDAHARA@contoh.go.id'];
+    }
+
+    // GANTI dengan email akun superadmin (sama persis dengan di firebase-config.js)
+    function isSuperadmin() {
+      return request.auth != null && request.auth.token.email in ['EMAIL_SUPERADMIN@contoh.go.id'];
+    }
+
+    match /trx/{id} {
+      allow read: if request.auth != null;
+      // Pengguna biasa hanya boleh membuat transaksi tanpa status (langsung sah) atau berstatus 'pending'.
+      allow create: if request.auth != null
+        && (isBendahara() || !('st' in request.resource.data) || request.resource.data.st == 'pending');
+      // Hanya bendahara yang boleh mengubah status menjadi approved / rejected.
+      allow update: if request.auth != null
+        && (isBendahara()
+            || request.resource.data.get('st', 'approved') == resource.data.get('st', 'approved'));
+      // Hanya superadmin yang boleh menghapus transaksi.
+      allow delete: if isSuperadmin();
+    }
+
     match /{col}/{id} {
-      allow read: if request.auth != null && col in ['items','trx','rev'];
-      allow write: if request.auth != null && col in ['items','trx','rev'];
+      allow read, write: if request.auth != null && col in ['items','rev'];
     }
   }
 }
