@@ -13,6 +13,10 @@ const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&g
 const pct=(a,b)=>b>0?a/b*100:0;
 const kid=k=>k.replace(/\//g,'_');
 const real=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&stOf(t)==='approved')m[t.k]=(m[t.k]||0)+t.a});return m};
+// Pajak (PPN + PPh) per transaksi. Field 'a' tetap = nilai transaksi TANPA pajak.
+const pjk=t=>(+t.ppn||0)+(+t.pph||0);
+const realPj=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&stOf(t)==='approved')m[t.k]=(m[t.k]||0)+pjk(t)});return m};
+const taxTxt=t=>pjk(t)?`<br><span class="mu" style="font-size:11.5px">PPN ${rp(t.ppn)} · PPh ${rp(t.pph)}</span>`:'';
 window.A={};
 let dp=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;if(user)draw()});
@@ -139,8 +143,8 @@ function drawSum(){const el=$('fsum');if(!el)return;
   const P=rows.reduce((s,i)=>s+(dq?md(i).reduce((x,y)=>x+y.a,0):i.p),0),nd=dq?rows.reduce((s,i)=>s+md(i).length,0):0;
   let h=`<div><span class="k">Hasil filter</span><b>${rows.length} akun${dq?` · ${nd} rincian`:''}</b></div><div class="big"><span class="k">Total pagu terfilter</span><b>${rp(P)}</b><span class="mu">${pct(P,P0).toFixed(2)}% dari total pagu</span></div>`;
   if(dq)h+='<div class="mu">Realisasi dicatat per akun, jadi tidak ditampilkan untuk filter rincian belanja.</div>';
-  else{const T=rows.reduce((s,i)=>s+(R[i.k]||0),0);
-    h+=`<div><span class="k">Realisasi s.d. ${cut}</span><b>${rp(T)}</b></div><div><span class="k">Sisa</span><b class="${P-T<0?'er':'ok'}">${rp(P-T)}</b></div><div><span class="k">Serapan</span><b>${pct(T,P).toFixed(2)}%</b></div>`}
+  else{const T=rows.reduce((s,i)=>s+(R[i.k]||0),0),RPj=realPj(),TXp=rows.reduce((s,i)=>s+(RPj[i.k]||0),0);
+    h+=`<div><span class="k">Realisasi tanpa pajak s.d. ${cut}</span><b>${rp(T)}</b></div><div><span class="k">Pajak (PPN+PPh) s.d. ${cut}</span><b>${rp(TXp)}</b></div><div><span class="k">Sisa</span><b class="${P-T<0?'er':'ok'}">${rp(P-T)}</b></div><div><span class="k">Serapan</span><b>${pct(T,P).toFixed(2)}%</b></div>`}
   el.innerHTML=h}
 A.fm=(lv,id,on)=>{const l=F[lv],i=l.indexOf(id);if(on&&i<0)l.push(id);if(!on&&i>=0)l.splice(i,1);openLv=lv;drawFlt();drawTbl()};
 A.fall=lv=>{F[lv]=opts(lv).map(o=>o.id);openLv=lv;drawFlt();drawTbl()};
@@ -162,14 +166,14 @@ function detHtml(i,dd){
   if(d.length===i.d.length&&tot!==i.p)h+=`<tr><td colspan="3" class="wr">⚠ Selisih rincian terhadap pagu akun</td><td class="r wr">${rp(i.p-tot)}</td></tr>`;
   return h+'</table>'}
 function drawTbl(){
-  const R=real(),el=$('tbl');if(!el)return;$('q').oninput=e=>{q=e.target.value;drawSum();drawTbl()};
-  const ql=q.toLowerCase(),dq=fd.trim(),rows=sel();let TP=0,TR=0;
-  el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu${dq?' (terfilter)':''}</th><th class="r">Realisasi</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
-  rows.map(i=>{const dd=md(i),pg=dq?dd.reduce((x,y)=>x+y.a,0):i.p,r=R[i.k]||0,s=i.p-r,op=isOpen(i,ql);TP+=pg;TR+=r;
+  const R=real(),RP=realPj(),el=$('tbl');if(!el)return;$('q').oninput=e=>{q=e.target.value;drawSum();drawTbl()};
+  const ql=q.toLowerCase(),dq=fd.trim(),rows=sel();let TP=0,TR=0,TX=0;
+  el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu${dq?' (terfilter)':''}</th><th class="r">Realisasi (tanpa pajak)</th><th class="r">Pajak</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
+  rows.map(i=>{const dd=md(i),pg=dq?dd.reduce((x,y)=>x+y.a,0):i.p,r=R[i.k]||0,px=RP[i.k]||0,s=i.p-r,op=isOpen(i,ql);TP+=pg;TR+=r;TX+=px;
     return `<tr class="${op?'op':''}"><td class="code">${hasD(i)?`<button class="tg" data-k="${esc(i.k)}" onclick="A.tg(this.dataset.k)" aria-expanded="${op}" title="Lihat rincian belanja (${i.d.length})">${op?'▾':'▸'}</button>`:'<span class="tg0"></span>'}${esc(i.k)}</td><td>${esc(i.u)}${hasD(i)?` <span class="mu">· ${i.d.length} rincian</span>`:''}</td><td class="r">${rp(pg)}</td>`+
-    (dq?'<td class="r mu">—</td><td class="r mu">—</td><td class="r mu">—</td></tr>':`<td class="r">${rp(r)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`)+
-    (op?`<tr class="dr"><td></td><td colspan="5">${detHtml(i,dq?dd:null)}</td></tr>`:'')}).join('')+
-  (rows.length?`<tr class="tot"><td></td><td>TOTAL ${rows.length} akun${filterOn()?' (terfilter)':''}</td><td class="r">${rp(TP)}</td>${dq?'<td></td><td></td><td></td>':`<td class="r">${rp(TR)}</td><td class="r ${TP-TR<0?'er':''}">${rp(TP-TR)}</td><td class="r">${pct(TR,TP).toFixed(1)}%</td>`}</tr>`:'<tr><td colspan="6" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table>'}
+    (dq?'<td class="r mu">—</td><td class="r mu">—</td><td class="r mu">—</td><td class="r mu">—</td></tr>':`<td class="r">${rp(r)}</td><td class="r">${rp(px)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`)+
+    (op?`<tr class="dr"><td></td><td colspan="6">${detHtml(i,dq?dd:null)}</td></tr>`:'')}).join('')+
+  (rows.length?`<tr class="tot"><td></td><td>TOTAL ${rows.length} akun${filterOn()?' (terfilter)':''}</td><td class="r">${rp(TP)}</td>${dq?'<td></td><td></td><td></td><td></td>':`<td class="r">${rp(TR)}</td><td class="r">${rp(TX)}</td><td class="r ${TP-TR<0?'er':''}">${rp(TP-TR)}</td><td class="r">${pct(TR,TP).toFixed(1)}%</td>`}</tr>`:'<tr><td colspan="7" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table>'}
 
 // ===== Status transaksi, sandi, modal =====
 const stOf=t=>t.st||'approved';
@@ -193,7 +197,7 @@ const stChip=t=>stOf(t)==='spby'?`<br><span class="chip">🖊️ disetujui, menu
 const itemName=k=>(S.items.find(i=>i.k===k)||{}).u||'';
 const appUrl=()=>location.origin+location.pathname;
 function waLink(t){
-  const msg=`*SIRENKU - Permohonan Persetujuan Transaksi*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\nDiajukan oleh: ${who(t)}\n\nMohon diperiksa dan disetujui di aplikasi SIRENKU:\n${appUrl()}`;
+  const msg=`*SIRENKU - Permohonan Persetujuan Transaksi*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah (tanpa pajak): ${rp(t.a)}\nPPN: ${rp(t.ppn)}\nPPh: ${rp(t.pph)}\nDiajukan oleh: ${who(t)}\n\nMohon diperiksa dan disetujui di aplikasi SIRENKU:\n${appUrl()}`;
   return 'https://wa.me/'+String(bendahara.wa||'').replace(/\D/g,'')+'?text='+encodeURIComponent(msg)}
 function waModal(t){
   modal(`<h2>✅ Terkirim ke akun bendahara</h2><p>Transaksi <b>${rp(t.a)}</b> sudah masuk ke daftar persetujuan bendahara. Transaksi baru dihitung sebagai realisasi setelah disetujui bendahara dan No. SPP dicatat.</p>
@@ -232,8 +236,8 @@ function histHtml(){
   return [...G].map(([ym,l])=>{
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(t=>stOf(t)==='approved').reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
     return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span></button>`+
-    (open?`<div class="sc"><table><tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>`+
-    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}</td><td>${canEdit(t)?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
+    (open?`<div class="sc"><table><tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>`+
+    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
 A.tm=ym=>{om.has(ym)?om.delete(ym):om.add(ym);const h=$('hist');if(h)h.innerHTML=histHtml()};
 
 // ===== Edit transaksi =====
@@ -242,17 +246,19 @@ function editRow(t,m){
   return `<tr class="op"><td><input type="date" value="${esc(ed.d)}" oninput="A.es('d',this.value)"></td>
   <td><input list="edl" style="min-width:230px" value="${esc(ed.k)}" placeholder="pilih / ketik kode item" oninput="A.es('k',this.value.trim())"><br><span class="mu" style="font-size:11.5px">Ketik kode atau uraian untuk memilih item lain.</span></td>
   <td><input value="${esc(ed.n)}" placeholder="Uraian transaksi" oninput="A.es('n',this.value)"></td>
-  <td class="r"><input type="number" min="0" style="width:140px" value="${esc(ed.a)}" oninput="A.es('a',this.value)"></td>
+  <td class="r"><input type="number" min="0" style="width:140px" value="${esc(ed.a)}" oninput="A.es('a',this.value)" title="Jumlah tanpa pajak">
+  <br><span class="mu" style="font-size:11.5px">PPN</span> <input type="number" min="0" style="width:110px;margin-top:4px" value="${esc(ed.ppn)}" oninput="A.es('ppn',this.value)">
+  <br><span class="mu" style="font-size:11.5px">PPh</span> <input type="number" min="0" style="width:110px;margin-top:4px" value="${esc(ed.pph)}" oninput="A.es('pph',this.value)"></td>
   <td><div class="f" style="flex-wrap:nowrap;gap:6px"><button class="btn p" onclick="A.esave()">${ed.resub?'📤 Simpan &amp; ajukan ulang':'💾 Simpan'}</button><button class="btn" onclick="A.ecancel()">Batal</button></div></td></tr>`}
-A.edit=id=>{const t=S.trx.find(x=>x.id===id);if(!t)return;ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a};om.add(t.d.slice(0,7));draw()};
+A.edit=id=>{const t=S.trx.find(x=>x.id===id);if(!t)return;ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,ppn:t.ppn||0,pph:t.pph||0};om.add(t.d.slice(0,7));draw()};
 A.es=(f,v)=>{if(ed)ed[f]=v};
 A.ecancel=()=>{ed=null;draw()};
 A.esave=async()=>{if(!ed)return;const a=+ed.a,k=ed.k,d=ed.d;
   if(!d||!(a>0))return alert('Lengkapi tanggal dan jumlah (harus lebih dari 0).');
   if(!S.items.some(i=>i.k===k))return alert('Kode item tidak dikenal. Pilih salah satu dari daftar saat mengetik.');
   const old=S.trx.find(x=>x.id===ed.id);if(old&&old.mid){const m=mById(old.mid);if(m&&a-old.a>saldo(m))return alert('Saldo '+mName(m.j,m.ke)+' tidak cukup. Sisa saldo: '+rp(saldo(m)));}
-  const rs=!!ed.resub,u={d,k,n:ed.n,a,eby:user.email,ets:serverTimestamp()};if(rs){u.st='pending';u.rn='';u.ab=''}
-  try{await updateDoc(doc(db,'trx',ed.id),u);om.add(d.slice(0,7));const t0=S.trx.find(x=>x.id===ed.id)||{};ed=null;if(d>cut)cut=d;draw();if(rs)waModal({d,k,n:u.n,a,by:t0.by||user.email})}catch(e){alert('Gagal menyimpan: '+e.message)}};
+  const rs=!!ed.resub,u={d,k,n:ed.n,a,ppn:Math.max(0,+ed.ppn||0),pph:Math.max(0,+ed.pph||0),eby:user.email,ets:serverTimestamp()};if(rs){u.st='pending';u.rn='';u.ab=''}
+  try{await updateDoc(doc(db,'trx',ed.id),u);om.add(d.slice(0,7));const t0=S.trx.find(x=>x.id===ed.id)||{};ed=null;if(d>cut)cut=d;draw();if(rs)waModal({d,k,n:u.n,a,ppn:u.ppn,pph:u.pph,by:t0.by||user.email})}catch(e){alert('Gagal menyimpan: '+e.message)}};
 A.resub=id=>{const t=S.trx.find(x=>x.id===id);if(!t||stOf(t)!=='rejected')return;
   if(isP()){gid2=id;modal(`<h2>✏️ Perbaiki &amp; ajukan ulang</h2><p class="er" style="font-size:13px"><b>Permintaan bendahara:</b> ${esc(t.rn||'-')}</p>
     <label class="mu" style="font-size:12px;font-weight:700">Nama pengaju *</label><input id="rs_p" value="${esc(pnm||t.pn||'')}">
@@ -261,8 +267,10 @@ A.resub=id=>{const t=S.trx.find(x=>x.id===id);if(!t||stOf(t)!=='rejected')return
     <label class="mu" style="font-size:12px;font-weight:700">Item anggaran</label><select id="rs_k" style="width:100%;margin-bottom:6px">${S.items.map(i=>`<option value="${esc(i.k)}" ${i.k===t.k?'selected':''}>${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('')}</select>
     <label class="mu" style="font-size:12px;font-weight:700">Keterangan</label><input id="rs_n" value="${esc(t.n||'')}">
     <label class="mu" style="font-size:12px;font-weight:700">Jumlah (Rp)</label><input id="rs_a" type="number" min="0" value="${esc(t.a)}">
+    <label class="mu" style="font-size:12px;font-weight:700">PPN (Rp)</label><input id="rs_ppn" type="number" min="0" value="${esc(t.ppn||0)}">
+    <label class="mu" style="font-size:12px;font-weight:700">PPh (Rp)</label><input id="rs_pph" type="number" min="0" value="${esc(t.pph||0)}">
     <div class="f"><button class="btn p" onclick="A.resubP()">📤 Ajukan ulang</button><button class="btn" onclick="A.cm()">Batal</button></div>`);return}
-ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,resub:true};om.add(t.d.slice(0,7));tab='trx';draw()};
+ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,ppn:t.ppn||0,pph:t.pph||0,resub:true};om.add(t.d.slice(0,7));tab='trx';draw()};
 A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value,kb=$('tb')?$('tb').checked:true;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
   if(kb&&!isB()&&!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
@@ -273,7 +281,7 @@ A.del=async id=>{if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun 
 
 // ===== Tampilan akun pengaju (hanya mengajukan transaksi) =====
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-const PF={d:'',k:'',n:'',a:'',pw:''};
+const PF={d:'',k:'',n:'',a:'',ppn:'',pph:'',pw:''};
 const normWa=x=>{let d=String(x||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d};
 const waOk=d=>/^62\d{8,13}$/.test(d);
 A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}};
@@ -287,20 +295,23 @@ function vTrxP(){
   <label>Tanggal<input type="date" value="${esc(PF.d)}" oninput="A.fs('d',this.value)"></label>
   <label>Item anggaran<select onchange="A.fs('k',this.value)">${opts}</select></label>
   <label>Keterangan<input value="${esc(PF.n)}" placeholder="Uraian transaksi" oninput="A.fs('n',this.value)"></label>
-  <label>Jumlah (Rp)<input type="number" min="0" value="${esc(PF.a)}" oninput="A.fs('a',this.value)"></label>
+  <label>Jumlah tanpa pajak (Rp)<input type="number" min="0" value="${esc(PF.a)}" oninput="A.fs('a',this.value)"></label>
+  <label>PPN (Rp)<input type="number" min="0" value="${esc(PF.ppn)}" placeholder="0" oninput="A.fs('ppn',this.value)"></label>
+  <label>PPh (Rp)<input type="number" min="0" value="${esc(PF.pph)}" placeholder="0" oninput="A.fs('pph',this.value)"></label>
   <button class="btn p" onclick="A.addP()">📤 Ajukan ke bendahara</button></div></div>`+vApv()}
 A.addP=async()=>{if(!isP())return;const a=+PF.a,pn=(pnm||'').trim();
   const pw=normWa(PF.pw);
   if(!pn||!PF.k||!PF.d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
   if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
   if(!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
-  const t={d:PF.d,k:PF.k,n:PF.n,a,by:user.email,pn,pw,st:'pending',sid:SID};
-  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.n='';PF.a='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
-A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,pn=$('rs_p').value.trim(),d=$('rs_d').value,k=$('rs_k').value,pw=normWa($('rs_w').value);
+  const ppn=Math.max(0,+PF.ppn||0),pph=Math.max(0,+PF.pph||0);
+  const t={d:PF.d,k:PF.k,n:PF.n,a,ppn,pph,by:user.email,pn,pw,st:'pending',sid:SID};
+  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.n='';PF.a='';PF.ppn='';PF.pph='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
+A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,ppn=Math.max(0,+$('rs_ppn').value||0),pph=Math.max(0,+$('rs_pph').value||0),pn=$('rs_p').value.trim(),d=$('rs_d').value,k=$('rs_k').value,pw=normWa($('rs_w').value);
   if(!pn||!k||!d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
   if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
-  try{await updateDoc(doc(db,'trx',id),{d,k,n:$('rs_n').value,a,pn,pw,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
-    PF.pw=pw;waModal({d,k,n:$('rs_n').value,a,by:user.email,pn,pw})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
+  try{await updateDoc(doc(db,'trx',id),{d,k,n:$('rs_n').value,a,ppn,pph,pn,pw,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
+    PF.pw=pw;waModal({d,k,n:$('rs_n').value,a,ppn,pph,by:user.email,pn,pw})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
 let gid2=null;
 
 // ===== Menu Persetujuan Bendahara =====
@@ -308,8 +319,8 @@ function vApv(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),B=isB();
   const P=S.trx.filter(t=>stOf(t)==='pending').sort((a,b)=>a.d.localeCompare(b.d)),Rj=S.trx.filter(t=>stOf(t)==='rejected').sort((a,b)=>b.d.localeCompare(a.d)).slice(0,20);
   const mine=t=>(t.by||'').toLowerCase()===(user.email||'').toLowerCase();
-  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}${payInfo(t)}</td><td class="r">${rp(t.a)}</td><td>${act}</td></tr>`;
-  const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th></th></tr>';
+  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}${payInfo(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${act}</td></tr>`;
+  const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>';
   const cP=`<div class="card"><div class="top"><h2>✅ Persetujuan transaksi ${P.length?`<span class="chip">${P.length} menunggu · ${rp(P.reduce((s,t)=>s+t.a,0))}</span>`:''}</h2>${B&&P.length?'<button class="btn p" onclick="A.apAll()">✅ Setujui semua</button>':''}</div>
   <p class="mu">${B?'Anda masuk sebagai bendahara. Saat menyetujui, pilih metode bayar; saldonya langsung berkurang. Transaksi masuk realisasi setelah No. SPP diisi Catat SPBY. Jika ditolak, tulis alasan dan perbaikan yang diminta agar pengaju dapat memperbaikinya.':'Hanya akun bendahara yang dapat menyetujui atau menolak. Anda dapat memantau statusnya di sini.'}</p>
   <div class="sc"><table>${head}`+
@@ -393,8 +404,8 @@ function vSpby(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),f=t=>!mf||t.mj===mf;
   const W=S.trx.filter(t=>stOf(t)==='spby'&&f(t)).sort((a,b)=>a.d.localeCompare(b.d));
   const D=S.trx.filter(t=>t.spp&&stOf(t)==='approved'&&f(t)).sort((a,b)=>b.d.localeCompare(a.d)).slice(0,20);
-  const cells=t=>`<td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}${payInfo(t)}</td><td class="r">${rp(t.a)}</td>`;
-  const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah</th><th>No. SPP</th></tr>';
+  const cells=t=>`<td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}${payInfo(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td>`;
+  const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th>No. SPP</th></tr>';
   return `<div class="card"><div class="top"><h2>🖊️ Menunggu No. SPP ${W.length?`<span class="chip">${W.length} · ${rp(sum(W))}</span>`:''}</h2><div class="f">${filterSel()}</div></div><div class="sc"><table>${head}`+
   (W.map(t=>`<tr>${cells(t)}<td><div class="f" style="flex-wrap:nowrap;gap:6px"><input style="min-width:150px" placeholder="No. SPP" value="${esc(SPP[t.id]||'')}" oninput="A.spps('${t.id}',this.value)"><button class="btn p" onclick="A.sahkan('${t.id}')">Sahkan</button></div></td></tr>`).join('')||'<tr><td colspan="5" class="mu">🎉 Tidak ada transaksi yang menunggu No. SPP.</td></tr>')+`</table></div></div>`+
   (D.length?`<div class="card"><h2>✅ Sudah dicatat (20 terakhir)</h2><div class="sc"><table>${head}${D.map(t=>`<tr>${cells(t)}<td>${esc(t.spp)}</td></tr>`).join('')}</table></div></div>`:'')}
