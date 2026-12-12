@@ -98,12 +98,17 @@ let ex=new Map();
 const hasD=i=>(i.d||[]).length>0;
 const dtext=x=>(x.u+' '+(x.r||'')+' '+(x.g||'')).toLowerCase();
 
+// Satker dibaca dari uraian. Nama kabupaten diperiksa lebih dulu, karena uraiannya bisa juga memuat kata "Provinsi".
+const SATKER=['Provinsi','Lingga','Karimun','Natuna','Anambas'];
+const satTxt=s=>[...SATKER.slice(1),'Provinsi'].find(n=>new RegExp('\\b'+n+'\\b','i').test(s||''))||'';
+const satOf=i=>satTxt(i.L&&i.L.sb)||satTxt(i.u);
+
 // ---- Filter bertingkat: satker > program > kegiatan > KRO > RO > komponen > sub komponen > akun (+ rincian belanja) ----
 const LV=[['sk','Satker'],['pg','Program'],['kg','Kegiatan'],['kr','KRO / Output'],['ro','RO / Sub Output'],['kp','Komponen'],['sb','Sub komponen'],['ak','Akun']];
 const F={sk:[],pg:[],kg:[],kr:[],ro:[],kp:[],sb:[],ak:[]};let fd='',openLv=null;
 const KRE=/^(\d{3}\.\d{2}\.[A-Z]{2})\.(\d{4})\.([A-Z]{3})\.(\d{3})\.(\d{3})(?:\.([A-Z]{1,2}))?\.(\d{6})$/;
 function H(i){
-  const id={sk:(i.L&&i.L.sk)||'',pg:'',kg:'',kr:'',ro:'',kp:'',sb:'',ak:''},cd={...id},m=KRE.exec(i.k);
+  const id={sk:satOf(i),pg:'',kg:'',kr:'',ro:'',kp:'',sb:'',ak:''},cd={...id},m=KRE.exec(i.k);
   if(m){const[,pg,kg,kr,ro,kp,sb,ak]=m;
     id.pg=pg;cd.pg=pg;
     id.kg=pg+'.'+kg;cd.kg=kg;
@@ -118,7 +123,7 @@ const passSel=(i,skip)=>{const h=H(i).id;return LV.every(([lv])=>lv===skip||!F[l
 function opts(lv){const m=new Map();
   S.items.forEach(i=>{if(!passSel(i,lv))return;const h=H(i),id=h.id[lv];if(!id)return;
     const n=nmL(i,lv),e=m.get(id);if(!e)m.set(id,{id,c:h.cd[lv],n});else if(!e.n&&n)e.n=n});
-  return [...m.values()].map(x=>({id:x.id,t:x.c+(x.n?' — '+x.n:'')})).sort((a,b)=>a.id.localeCompare(b.id,'id',{numeric:true}))}
+  return [...m.values()].map(x=>({id:x.id,t:x.c+(x.n?' — '+x.n:'')})).sort((a,b)=>lv==='sk'?SATKER.indexOf(a.id)-SATKER.indexOf(b.id):a.id.localeCompare(b.id,'id',{numeric:true}))}
 const filterOn=()=>LV.some(([lv])=>F[lv].length)||!!fd.trim()||!!q.trim();
 const md=i=>{const dq=fd.trim().toLowerCase();return dq?(i.d||[]).filter(x=>dtext(x).includes(dq)):(i.d||[])};
 function sel(){const ql=q.toLowerCase(),dq=fd.trim().toLowerCase();
@@ -194,12 +199,11 @@ const needR=(k,rk)=>{const i=S.items.find(x=>x.k===k);return !!i&&hasD(i)&&!dkey
 const PU={},AF={k:'',rk:'',ru:''},RS={k:'',rk:'',ru:''};
 const pkObj=c=>({pf:PF,add:AF,ed:ed,rs:RS}[c]);
 const pku=c=>PU[c]||(PU[c]={sk:'',q:''});
-const skOf=i=>(i.L&&i.L.sk)||'';
 function pkRows(c){
   const u=pku(c),w=u.q.toLowerCase().split(/\s+/).filter(Boolean),out=[];
-  S.items.forEach(i=>{if(u.sk&&skOf(i)!==u.sk)return;
+  S.items.forEach(i=>{const si=satOf(i);
     const base=[i.k,i.u,...Object.values(i.L||{})].join(' ').toLowerCase(),K=dkeys(i);
-    (hasD(i)?i.d:[null]).forEach((x,n)=>{const h=x?base+' '+dtext(x):base;if(w.every(y=>h.includes(y)))out.push({i,x,rk:x?K[n]:''})})});
+    (hasD(i)?i.d:[null]).forEach((x,n)=>{if(u.sk&&(si||satTxt(x&&dlabel(x)))!==u.sk)return;const h=x?base+' '+dtext(x):base;if(w.every(y=>h.includes(y)))out.push({i,x,rk:x?K[n]:''})})});
   return out}
 function pkList(c){
   const R=pkRows(c),M={};
@@ -210,9 +214,9 @@ function pkBody(c){
   const o=pkObj(c),i=o&&S.items.find(x=>x.k===o.k);
   if(i&&!needR(o.k,o.rk)){const r=rinc(o);
     return `<div class="pks"><div><span class="code">${esc(i.k)}</span><br>${esc(i.u)}${r?`<br><b>↳ ${esc(r)}</b>`:''}</div><button type="button" class="btn" onclick="A.pkx('${c}')">🔁 Ganti</button></div>`}
-  const u=pku(c),sks=[...new Set(S.items.map(skOf).filter(Boolean))].sort();
+  const u=pku(c);
   return (i?`<p class="wr" style="margin:0 0 6px;font-size:12.5px">Akun ${esc(i.k)} dipilih, tetapi rincian belanjanya belum. Pilih di bawah.</p>`:'')+
-  `<div class="pkf"><select onchange="A.pkf('${c}','sk',this.value)"><option value="">Semua satker</option>${sks.map(x=>`<option ${u.sk===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
+  `<div class="pkf"><select onchange="A.pkf('${c}','sk',this.value)"><option value="">Semua satker</option>${SATKER.map(x=>`<option ${u.sk===x?'selected':''}>${x}</option>`).join('')}</select>
   <input type="search" value="${esc(u.q)}" placeholder="🔍 Ketik kata kunci, mis. kendaraan jabatan" oninput="A.pkf('${c}','q',this.value)"></div><div class="pkl" id="pkl_${c}">${pkList(c)}</div>`}
 const picker=c=>`<div class="pk"><span class="mu pkt">Item &amp; rincian belanja *</span><div id="pk_${c}">${pkBody(c)}</div></div>`;
 const pkDraw=c=>{const e=$('pk_'+c);if(e)e.innerHTML=pkBody(c)};
@@ -255,7 +259,7 @@ A.gear=id=>{gid=id;modal(`<h2>⚙️ Koreksi / Hapus transaksi</h2><p class="mu"
   <div class="f"><button class="btn p" onclick="A.gok()">🔓 Buka</button><button class="btn" onclick="A.cm()">Batal</button></div>`);setTimeout(()=>{const e=$('gpw');if(e)e.focus()},50)};
 A.gok=async()=>{const e=$('gpw');if(!e)return;let h='';try{h=await sha(e.value)}catch(x){$('gerr').textContent='Peramban tidak mendukung verifikasi sandi (butuh HTTPS).';return}
   if(h!==PWH){$('gerr').textContent='Sandi salah.';e.select();return}
-  modal(`<h2>⚙️ Pilih tindakan</h2><div class="f"><button class="btn" onclick="A.gedit()">✏️ Koreksi</button>${isSA()?'<button class="btn d" onclick="A.gdel()">🗑️ Hapus</button>':'<span class="mu" style="font-size:12.5px;flex-basis:100%">🗑️ Hapus hanya untuk superadmin.</span>'}<button class="btn" onclick="A.cm()">Batal</button></div>`)};
+  modal(`<h2>⚙️ Pilih tindakan</h2><div class="f">${canEdit(S.trx.find(x=>x.id===gid)||{})?'<button class="btn" onclick="A.gedit()">✏️ Koreksi</button>':'<span class="mu" style="font-size:12.5px;flex-basis:100%">✏️ Koreksi transaksi ini dilakukan di akun bendahara.</span>'}${isSA()?'<button class="btn d" onclick="A.gdel()">🗑️ Hapus</button>':'<span class="mu" style="font-size:12.5px;flex-basis:100%">🗑️ Hapus hanya untuk superadmin.</span>'}<button class="btn" onclick="A.cm()">Batal</button></div>`)};
 A.gedit=()=>{closeM();A.edit(gid)};
 A.gdel=async()=>{closeM();if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun superadmin.');await A.del(gid)};
 
@@ -285,7 +289,7 @@ function histHtml(){
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(inReal).reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
     return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span>${belHtml(l)}</button>`+
     (open?`<div class="sc"><table><tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>`+
-    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
+    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)||isSA()?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
 A.tm=ym=>{om.has(ym)?om.delete(ym):om.add(ym);const h=$('hist');if(h)h.innerHTML=histHtml()};
 
 // ===== Edit transaksi =====
