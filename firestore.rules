@@ -38,11 +38,14 @@ service cloud.firestore {
 
       allow update: if request.auth != null && (
         isBendahara()
-        // Catat SPBY: hanya mengisi No. SPP pada transaksi yang sudah disetujui bendahara.
+        // Catat SPBY: mengisi/memperbaiki nomor pada transaksi yang sudah disetujui bendahara.
+        // Pengesahan (spby -> approved) wajib No. SPP; No. SPP yang sudah ada tidak boleh dikosongkan.
         || (isSpby()
-            && statusLama() == 'spby' && statusBaru() == 'approved'
-            && berubah().hasOnly(['st', 'spp', 'spb', 'spt'])
-            && request.resource.data.get('spp', '') != '')
+            && berubah().hasOnly(['st', 'noSpby', 'noKui', 'noDrpp', 'spp', 'spb', 'spt'])
+            && ((statusLama() == 'spby' && statusBaru() == 'spby')
+              || (statusLama() == 'spby' && statusBaru() == 'approved' && request.resource.data.get('spp', '') != '')
+              || (statusLama() == 'approved' && statusBaru() == 'approved'
+                  && (request.resource.data.get('spp', '') != '' || resource.data.get('spp', '') == ''))))
         // Pengaju hanya boleh mengajukan ulang transaksi yang ditolak.
         || (isPengaju() && statusLama() == 'rejected' && statusBaru() == 'pending' && sesiAktif())
         // Impor RAB: memindahkan transaksi ke kode item baru.
@@ -51,7 +54,7 @@ service cloud.firestore {
         || (isUmum()
             && statusLama() != 'spby'
             && (resource.data.get('mid', '') == '' || isSuperadmin())
-            && !berubah().hasAny(['mid', 'mj', 'mke', 'spp'])
+            && !berubah().hasAny(['mid', 'mj', 'mke', 'noSpby', 'noKui', 'noDrpp', 'spp'])
             && (statusBaru() == statusLama() || (statusLama() == 'rejected' && statusBaru() == 'pending')))
       );
 
