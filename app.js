@@ -271,13 +271,19 @@ function vTrx0(){
   <button class="btn p" onclick="A.add()">💾 Simpan</button></div>
   <p class="mu" style="margin:8px 0 0;font-size:12.5px">${isSA()?'Jika “Kirim ke bendahara” tidak dicentang, transaksi langsung sah tanpa memotong saldo metode bayar (khusus superadmin, untuk data lama).':'Transaksi menunggu persetujuan bendahara.'} Alurnya: persetujuan bendahara → No. SPBY diisi Catat SPBY (masuk realisasi) → No. Kuitansi, DRPP, SPP → disahkan.</p></div>
   <div class="card"><h2>🧾 Riwayat transaksi <span class="chip">total s.d. ${cut}: ${rp(tot)}</span></h2><div id="hist">${histHtml()}</div></div>`}
+// Jenis belanja = 2 angka depan akun (segmen terakhir kode item): 51, 52, 53.
+const jenisBel=k=>String(k||'').split('.').pop().slice(0,2);
+function belHtml(l){
+  const m={'51':0,'52':0,'53':0};let lain=0;
+  l.filter(inReal).forEach(t=>{const j=jenisBel(t.k);if(j in m)m[j]+=t.a;else lain+=t.a});
+  return `<span class="mgb">${Object.keys(m).map(j=>`<span>Belanja ${j}<b>${rp(m[j])}</b></span>`).join('')}${lain?`<span>Lainnya<b>${rp(lain)}</b></span>`:''}</span>`}
 function histHtml(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),G=new Map();
   [...S.trx].sort((a,b)=>b.d.localeCompare(a.d)).forEach(t=>{const ym=t.d.slice(0,7);if(!G.has(ym))G.set(ym,[]);G.get(ym).push(t)});
   if(!G.size)return '<p class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</p>';
   return [...G].map(([ym,l])=>{
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(inReal).reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
-    return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span></button>`+
+    return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span>${belHtml(l)}</button>`+
     (open?`<div class="sc"><table><tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>`+
     l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
 A.tm=ym=>{om.has(ym)?om.delete(ym):om.add(ym);const h=$('hist');if(h)h.innerHTML=histHtml()};

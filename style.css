@@ -177,3 +177,8 @@ tr.tot td{font-weight:800;background:var(--soft);border-top:2px solid var(--nv)}
 .pko{display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--bd);padding:8px 11px;cursor:pointer;font-size:13.5px;overflow-wrap:anywhere}
 .pko:hover{background:var(--soft)}
 .pks{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--soft);border-radius:11px;padding:9px 11px;overflow-wrap:anywhere}
+
+/* Realisasi per jenis belanja di judul bulan */
+.mgb{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:8px;flex:1 1 100%}
+.mgb>span{display:flex;flex-direction:column;background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:6px 11px;font-size:12px;color:var(--mu)}
+.mgb b{font-size:15px;color:var(--tx)}
