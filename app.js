@@ -145,8 +145,7 @@ function drawSum(){const el=$('fsum');if(!el)return;
   const rows=sel(),R=real(),dq=fd.trim(),P0=S.items.reduce((s,i)=>s+i.p,0);
   const P=rows.reduce((s,i)=>s+(dq?md(i).reduce((x,y)=>x+y.a,0):i.p),0),nd=dq?rows.reduce((s,i)=>s+md(i).length,0):0;
   let h=`<div><span class="k">Hasil filter</span><b>${rows.length} akun${dq?` · ${nd} rincian`:''}</b></div><div class="big"><span class="k">Total pagu terfilter</span><b>${rp(P)}</b><span class="mu">${pct(P,P0).toFixed(2)}% dari total pagu</span></div>`;
-  if(dq)h+='<div class="mu">Realisasi dicatat per akun, jadi tidak ditampilkan untuk filter rincian belanja.</div>';
-  else{const T=rows.reduce((s,i)=>s+(R[i.k]||0),0),RPj=realPj(),TXp=rows.reduce((s,i)=>s+(RPj[i.k]||0),0);
+  {const RPj=realPj(),T=rows.reduce((s,i)=>s+(dq?sumKeys(i,md(i),realD(i)):(R[i.k]||0)),0),TXp=rows.reduce((s,i)=>s+(dq?sumKeys(i,md(i),realD(i,pjk)):(RPj[i.k]||0)),0);
     h+=`<div><span class="k">Realisasi tanpa pajak s.d. ${cut}</span><b>${rp(T)}</b></div><div><span class="k">Pajak (PPN+PPh) s.d. ${cut}</span><b>${rp(TXp)}</b></div><div><span class="k">Sisa</span><b class="${P-T<0?'er':'ok'}">${rp(P-T)}</b></div><div><span class="k">Serapan</span><b>${pct(T,P).toFixed(2)}%</b></div>`}
   el.innerHTML=h}
 A.fm=(lv,id,on)=>{const l=F[lv],i=l.indexOf(id);if(on&&i<0)l.push(id);if(!on&&i>=0)l.splice(i,1);openLv=lv;drawFlt();drawTbl()};
@@ -162,21 +161,64 @@ const isOpen=(i,ql)=>hasD(i)&&(ex.has(i.k)?ex.get(i.k):!!fd.trim()||(!!ql&&!(i.k
 A.tg=k=>{const i=S.items.find(x=>x.k===k);if(!i)return;ex.set(k,!isOpen(i,q.toLowerCase()));drawTbl()};
 A.exAll=v=>{ex=new Map(S.items.filter(hasD).map(i=>[i.k,v]));drawTbl()};
 function detHtml(i,dd){
-  const d=dd||i.d,tot=d.reduce((s,x)=>s+x.a,0);let g=null,h=`<table class="dt"><tr><th>Rincian belanja</th><th class="r">Volume</th><th class="r">Harga satuan</th><th class="r">Pagu</th></tr>`;
+  const d=dd||i.d,tot=d.reduce((s,x)=>s+x.a,0),m=realD(i),full=d.length===i.d.length;let g=null,
+  h=`<div class="sc"><table class="dt"><tr><th>Rincian belanja</th><th class="r">Volume</th><th class="r">Harga satuan</th><th class="r">Pagu</th><th class="r">Realisasi</th><th class="r">Sisa</th></tr>`;
+  const tail=(p,r)=>`<td class="r">${rp(p)}</td><td class="r">${rp(r)}</td><td class="r ${p-r<0?'er':''}">${rp(p-r)}</td>`;
   d.forEach(x=>{const xg=x.g||'';
-    if(xg!==g){g=xg;if(g)h+=`<tr class="gr"><td colspan="3">▸ ${esc(g)}</td><td class="r">${rp(d.filter(y=>(y.g||'')===g).reduce((s,y)=>s+y.a,0))}</td></tr>`}
-    h+=`<tr><td class="${xg?'in':''}">${esc(x.u)}${x.r?` <span class="mu">[${esc(x.r)}]</span>`:''}</td><td class="r">${x.v!=null?dl(x.v)+' '+esc(x.s||''):''}</td><td class="r">${rp(x.h)}</td><td class="r">${rp(x.a)}</td></tr>`});
-  if(d.length===i.d.length&&tot!==i.p)h+=`<tr><td colspan="3" class="wr">⚠ Selisih rincian terhadap pagu akun</td><td class="r wr">${rp(i.p-tot)}</td></tr>`;
-  return h+'</table>'}
+    if(xg!==g){g=xg;if(g){const G=d.filter(y=>(y.g||'')===g);h+=`<tr class="gr"><td colspan="3">▸ ${esc(g)}</td>${tail(G.reduce((s,y)=>s+y.a,0),sumKeys(i,G,m))}</tr>`}}
+    h+=`<tr><td class="${xg?'in':''}">${esc(x.u)}${x.r?` <span class="mu">[${esc(x.r)}]</span>`:''}</td><td class="r">${x.v!=null?dl(x.v)+' '+esc(x.s||''):''}</td><td class="r">${rp(x.h)}</td>${tail(x.a,sumKeys(i,[x],m))}</tr>`});
+  if(full&&m[''])h+=`<tr><td colspan="4" class="wr">⚠ Realisasi yang belum dipilih rinciannya (perbaiki di menu Transaksi)</td><td class="r wr">${rp(m[''])}</td><td></td></tr>`;
+  if(full&&tot!==i.p)h+=`<tr><td colspan="3" class="wr">⚠ Selisih rincian terhadap pagu akun</td><td class="r wr">${rp(i.p-tot)}</td><td></td><td></td></tr>`;
+  return h+'</table></div>'}
 function drawTbl(){
   const R=real(),RP=realPj(),el=$('tbl');if(!el)return;$('q').oninput=e=>{q=e.target.value;drawSum();drawTbl()};
   const ql=q.toLowerCase(),dq=fd.trim(),rows=sel();let TP=0,TR=0,TX=0;
   el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu${dq?' (terfilter)':''}</th><th class="r">Realisasi (tanpa pajak)</th><th class="r">Pajak</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
-  rows.map(i=>{const dd=md(i),pg=dq?dd.reduce((x,y)=>x+y.a,0):i.p,r=R[i.k]||0,px=RP[i.k]||0,s=i.p-r,op=isOpen(i,ql);TP+=pg;TR+=r;TX+=px;
+  rows.map(i=>{const dd=md(i),pg=dq?dd.reduce((x,y)=>x+y.a,0):i.p,r=dq?sumKeys(i,dd,realD(i)):(R[i.k]||0),px=dq?sumKeys(i,dd,realD(i,pjk)):(RP[i.k]||0),s=pg-r,op=isOpen(i,ql);TP+=pg;TR+=r;TX+=px;
     return `<tr class="${op?'op':''}"><td class="code">${hasD(i)?`<button class="tg" data-k="${esc(i.k)}" onclick="A.tg(this.dataset.k)" aria-expanded="${op}" title="Lihat rincian belanja (${i.d.length})">${op?'▾':'▸'}</button>`:'<span class="tg0"></span>'}${esc(i.k)}</td><td>${esc(i.u)}${hasD(i)?` <span class="mu">· ${i.d.length} rincian</span>`:''}</td><td class="r">${rp(pg)}</td>`+
-    (dq?'<td class="r mu">—</td><td class="r mu">—</td><td class="r mu">—</td><td class="r mu">—</td></tr>':`<td class="r">${rp(r)}</td><td class="r">${rp(px)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,i.p).toFixed(1)}%</span><i class="mb ${r>i.p?'o':''}"><b style="width:${Math.min(100,pct(r,i.p))}%"></b></i></div></td></tr>`)+
+    `<td class="r">${rp(r)}</td><td class="r">${rp(px)}</td><td class="r ${s<0?'er':''}">${rp(s)}</td><td class="r"><div class="pc"><span>${pct(r,pg).toFixed(1)}%</span><i class="mb ${r>pg?'o':''}"><b style="width:${Math.min(100,pct(r,pg))}%"></b></i></div></td></tr>`+
     (op?`<tr class="dr"><td></td><td colspan="6">${detHtml(i,dq?dd:null)}</td></tr>`:'')}).join('')+
-  (rows.length?`<tr class="tot"><td></td><td>TOTAL ${rows.length} akun${filterOn()?' (terfilter)':''}</td><td class="r">${rp(TP)}</td>${dq?'<td></td><td></td><td></td><td></td>':`<td class="r">${rp(TR)}</td><td class="r">${rp(TX)}</td><td class="r ${TP-TR<0?'er':''}">${rp(TP-TR)}</td><td class="r">${pct(TR,TP).toFixed(1)}%</td>`}</tr>`:'<tr><td colspan="7" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table>'}
+  (rows.length?`<tr class="tot"><td></td><td>TOTAL ${rows.length} akun${filterOn()?' (terfilter)':''}</td><td class="r">${rp(TP)}</td><td class="r">${rp(TR)}</td><td class="r">${rp(TX)}</td><td class="r ${TP-TR<0?'er':''}">${rp(TP-TR)}</td><td class="r">${pct(TR,TP).toFixed(1)}%</td></tr>`:'<tr><td colspan="7" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table>'}
+
+// ===== Rincian belanja: kunci, realisasi, pemilih =====
+// Kunci = kelompok|uraian|rumus volume (tanpa harga, agar tetap cocok setelah revisi pagu).
+const dkeys=i=>{const n={};return (i.d||[]).map(x=>{const k=[x.g||'',x.u,x.r||''].join('|');n[k]=(n[k]||0)+1;return n[k]>1?k+'#'+n[k]:k})};
+const dlabel=x=>(x.g?x.g+' › ':'')+x.u+(x.r?' ['+x.r+']':'');
+// Realisasi per rincian; transaksi tanpa rincian (atau rinciannya sudah tidak ada) masuk kunci ''.
+function realD(i,val=t=>t.a){const K=new Set(dkeys(i)),m={};S.trx.forEach(t=>{if(t.k===i.k&&t.d<=cut&&inReal(t)){const x=K.has(t.rk)?t.rk:'';m[x]=(m[x]||0)+val(t)}});return m}
+const sumKeys=(i,dd,m)=>{const K=dkeys(i);return dd.reduce((s,x)=>s+(m[K[i.d.indexOf(x)]]||0),0)};
+const rinc=t=>{const i=S.items.find(x=>x.k===t.k);if(!i||!hasD(i))return t.ru||'';const n=dkeys(i).indexOf(t.rk);return n<0?'':dlabel(i.d[n])};
+const rincHtml=t=>{const i=S.items.find(x=>x.k===t.k),r=rinc(t);return r?`<br><span style="font-size:12.5px">↳ ${esc(r)}</span>`:(i&&hasD(i)?'<br><span class="wr" style="font-size:12px">⚠ rincian belanja belum dipilih</span>':'')};
+const needR=(k,rk)=>{const i=S.items.find(x=>x.k===k);return !!i&&hasD(i)&&!dkeys(i).includes(rk)};
+
+const PU={},AF={k:'',rk:'',ru:''},RS={k:'',rk:'',ru:''};
+const pkObj=c=>({pf:PF,add:AF,ed:ed,rs:RS}[c]);
+const pku=c=>PU[c]||(PU[c]={sk:'',q:''});
+const skOf=i=>(i.L&&i.L.sk)||'';
+function pkRows(c){
+  const u=pku(c),w=u.q.toLowerCase().split(/\s+/).filter(Boolean),out=[];
+  S.items.forEach(i=>{if(u.sk&&skOf(i)!==u.sk)return;
+    const base=[i.k,i.u,...Object.values(i.L||{})].join(' ').toLowerCase(),K=dkeys(i);
+    (hasD(i)?i.d:[null]).forEach((x,n)=>{const h=x?base+' '+dtext(x):base;if(w.every(y=>h.includes(y)))out.push({i,x,rk:x?K[n]:''})})});
+  return out}
+function pkList(c){
+  const R=pkRows(c),M={};
+  return (R.slice(0,40).map(({i,x,rk})=>{const m=M[i.k]||(M[i.k]=realD(i)),sisa=(x?x.a:i.p)-(m[rk]||0);
+    return `<button type="button" class="pko" data-c="${c}" data-k="${esc(i.k)}" data-r="${esc(rk)}" onclick="A.pks(this.dataset.c,this.dataset.k,this.dataset.r)"><b>${esc(x?dlabel(x):i.u)}</b><span class="code">${esc(i.k)}</span><span class="mu">${x?esc(i.u)+' · ':''}sisa ${rp(sisa)}</span></button>`}).join('')||'<p class="mu" style="padding:6px">Tidak ada yang cocok. Coba kata kunci lain atau ubah satker.</p>')+
+  (R.length>40?`<p class="mu" style="padding:6px">Menampilkan 40 dari ${R.length}. Ketik kata kunci agar lebih sempit.</p>`:'')}
+function pkBody(c){
+  const o=pkObj(c),i=o&&S.items.find(x=>x.k===o.k);
+  if(i&&!needR(o.k,o.rk)){const r=rinc(o);
+    return `<div class="pks"><div><span class="code">${esc(i.k)}</span><br>${esc(i.u)}${r?`<br><b>↳ ${esc(r)}</b>`:''}</div><button type="button" class="btn" onclick="A.pkx('${c}')">🔁 Ganti</button></div>`}
+  const u=pku(c),sks=[...new Set(S.items.map(skOf).filter(Boolean))].sort();
+  return (i?`<p class="wr" style="margin:0 0 6px;font-size:12.5px">Akun ${esc(i.k)} dipilih, tetapi rincian belanjanya belum. Pilih di bawah.</p>`:'')+
+  `<div class="pkf"><select onchange="A.pkf('${c}','sk',this.value)"><option value="">Semua satker</option>${sks.map(x=>`<option ${u.sk===x?'selected':''}>${esc(x)}</option>`).join('')}</select>
+  <input type="search" value="${esc(u.q)}" placeholder="🔍 Ketik kata kunci, mis. kendaraan jabatan" oninput="A.pkf('${c}','q',this.value)"></div><div class="pkl" id="pkl_${c}">${pkList(c)}</div>`}
+const picker=c=>`<div class="pk"><span class="mu pkt">Item &amp; rincian belanja *</span><div id="pk_${c}">${pkBody(c)}</div></div>`;
+const pkDraw=c=>{const e=$('pk_'+c);if(e)e.innerHTML=pkBody(c)};
+A.pkf=(c,f,v)=>{pku(c)[f]=v;const e=$('pkl_'+c);if(e)e.innerHTML=pkList(c)};
+A.pks=(c,k,rk)=>{const o=pkObj(c);if(!o)return;o.k=k;o.rk=rk;o.ru='';o.ru=rinc(o);pkDraw(c)};
+A.pkx=c=>{const o=pkObj(c);if(!o)return;const i=S.items.find(x=>x.k===o.k);o.k='';o.rk='';o.ru='';if(i&&!pku(c).q)pku(c).q=i.k;pkDraw(c)};
 
 // ===== Status transaksi, sandi, modal =====
 const stOf=t=>t.st||'approved';
@@ -200,7 +242,7 @@ const stChip=t=>stOf(t)==='spby'?`<br><span class="chip">${t.noSpby?'📌 masuk 
 const itemName=k=>(S.items.find(i=>i.k===k)||{}).u||'';
 const appUrl=()=>location.origin+location.pathname;
 function waLink(t){
-  const msg=`*SIRENKU - Permohonan Persetujuan Transaksi*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah (tanpa pajak): ${rp(t.a)}\nPPN: ${rp(t.ppn)}\nPPh: ${rp(t.pph)}\nDiajukan oleh: ${who(t)}\n\nMohon diperiksa dan disetujui di aplikasi SIRENKU:\n${appUrl()}`;
+  const msg=`*SIRENKU - Permohonan Persetujuan Transaksi*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}${rinc(t)?'\nRincian: '+rinc(t):''}\nKeterangan: ${t.n||'-'}\nJumlah (tanpa pajak): ${rp(t.a)}\nPPN: ${rp(t.ppn)}\nPPh: ${rp(t.pph)}\nDiajukan oleh: ${who(t)}\n\nMohon diperiksa dan disetujui di aplikasi SIRENKU:\n${appUrl()}`;
   return 'https://wa.me/'+String(bendahara.wa||'').replace(/\D/g,'')+'?text='+encodeURIComponent(msg)}
 function waModal(t){
   modal(`<h2>✅ Terkirim ke akun bendahara</h2><p>Transaksi <b>${rp(t.a)}</b> sudah masuk ke daftar persetujuan bendahara. Transaksi dihitung sebagai realisasi setelah disetujui bendahara dan No. SPBY dicatat.</p>
@@ -220,18 +262,15 @@ A.gdel=async()=>{closeM();if(!isSA())return alert('Hapus hanya dapat dilakukan o
 // ===== Menu Transaksi =====
 function vTrx(){if(isP())return vTrxP();if(!isSA())return vTrx0();setTimeout(bindT);return vTrx0()+tpView()}
 function vTrx0(){
-  const opts=S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
   const tot=S.trx.filter(t=>t.d<=cut&&inReal(t)).reduce((s,t)=>s+t.a,0);
-  return `<div class="card"><h2>✍️ Tambah transaksi realisasi</h2><div class="f">
+  return `<div class="card"><h2>✍️ Tambah transaksi realisasi</h2>${picker('add')}<div class="f">
   <label>Tanggal<input type="date" id="td" value="${cut}"></label>
-  <label>Item anggaran<select id="tk">${opts}</select></label>
   <label>Keterangan<input id="tn" placeholder="Uraian transaksi"></label>
   <label>Jumlah (Rp)<input id="ta" type="number" min="0"></label>
   ${isSA()?'<label class="ck"><span><input type="checkbox" id="tb" checked> Kirim ke bendahara</span></label>':''}
   <button class="btn p" onclick="A.add()">💾 Simpan</button></div>
   <p class="mu" style="margin:8px 0 0;font-size:12.5px">${isSA()?'Jika “Kirim ke bendahara” tidak dicentang, transaksi langsung sah tanpa memotong saldo metode bayar (khusus superadmin, untuk data lama).':'Transaksi menunggu persetujuan bendahara.'} Alurnya: persetujuan bendahara → No. SPBY diisi Catat SPBY (masuk realisasi) → No. Kuitansi, DRPP, SPP → disahkan.</p></div>
-  <div class="card"><h2>🧾 Riwayat transaksi <span class="chip">total s.d. ${cut}: ${rp(tot)}</span></h2><div id="hist">${histHtml()}</div>
-  <datalist id="edl">${S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.u).slice(0,70)}</option>`).join('')}</datalist></div>`}
+  <div class="card"><h2>🧾 Riwayat transaksi <span class="chip">total s.d. ${cut}: ${rp(tot)}</span></h2><div id="hist">${histHtml()}</div></div>`}
 function histHtml(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),G=new Map();
   [...S.trx].sort((a,b)=>b.d.localeCompare(a.d)).forEach(t=>{const ym=t.d.slice(0,7);if(!G.has(ym))G.set(ym,[]);G.get(ym).push(t)});
@@ -240,45 +279,47 @@ function histHtml(){
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(inReal).reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
     return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span></button>`+
     (open?`<div class="sc"><table><tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>`+
-    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
+    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
 A.tm=ym=>{om.has(ym)?om.delete(ym):om.add(ym);const h=$('hist');if(h)h.innerHTML=histHtml()};
 
 // ===== Edit transaksi =====
 let ed=null;
 function editRow(t,m){
   return `<tr class="op"><td><input type="date" value="${esc(ed.d)}" oninput="A.es('d',this.value)"></td>
-  <td><input list="edl" style="min-width:230px" value="${esc(ed.k)}" placeholder="pilih / ketik kode item" oninput="A.es('k',this.value.trim())"><br><span class="mu" style="font-size:11.5px">Ketik kode atau uraian untuk memilih item lain.</span></td>
+  <td style="min-width:300px">${picker('ed')}</td>
   <td><input value="${esc(ed.n)}" placeholder="Uraian transaksi" oninput="A.es('n',this.value)"></td>
   <td class="r"><input type="number" min="0" style="width:140px" value="${esc(ed.a)}" oninput="A.es('a',this.value)" title="Jumlah tanpa pajak">
   <br><span class="mu" style="font-size:11.5px">PPN</span> <input type="number" min="0" style="width:110px;margin-top:4px" value="${esc(ed.ppn)}" oninput="A.es('ppn',this.value)">
   <br><span class="mu" style="font-size:11.5px">PPh</span> <input type="number" min="0" style="width:110px;margin-top:4px" value="${esc(ed.pph)}" oninput="A.es('pph',this.value)"></td>
   <td><div class="f" style="flex-wrap:nowrap;gap:6px"><button class="btn p" onclick="A.esave()">${ed.resub?'📤 Simpan &amp; ajukan ulang':'💾 Simpan'}</button><button class="btn" onclick="A.ecancel()">Batal</button></div></td></tr>`}
-A.edit=id=>{const t=S.trx.find(x=>x.id===id);if(!t)return;ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,ppn:t.ppn||0,pph:t.pph||0};om.add(t.d.slice(0,7));draw()};
+A.edit=id=>{const t=S.trx.find(x=>x.id===id);if(!t)return;ed={id,d:t.d,k:t.k,rk:t.rk||'',ru:t.ru||'',n:t.n||'',a:t.a,ppn:t.ppn||0,pph:t.pph||0};PU.ed=null;om.add(t.d.slice(0,7));draw()};
 A.es=(f,v)=>{if(ed)ed[f]=v};
 A.ecancel=()=>{ed=null;draw()};
 A.esave=async()=>{if(!ed)return;const a=+ed.a,k=ed.k,d=ed.d;
   if(!d||!(a>0))return alert('Lengkapi tanggal dan jumlah (harus lebih dari 0).');
-  if(!S.items.some(i=>i.k===k))return alert('Kode item tidak dikenal. Pilih salah satu dari daftar saat mengetik.');
+  if(!S.items.some(i=>i.k===k))return alert('Pilih item anggaran dari hasil pencarian.');
+  if(needR(k,ed.rk))return alert('Pilih rincian belanjanya.');
   const old=S.trx.find(x=>x.id===ed.id);if(old&&old.mid){const m=mById(old.mid);if(m&&a-old.a>saldo(m))return alert('Saldo '+mName(m.j,m.ke)+' tidak cukup. Sisa saldo: '+rp(saldo(m)));}
-  const rs=!!ed.resub,u={d,k,n:ed.n,a,ppn:Math.max(0,+ed.ppn||0),pph:Math.max(0,+ed.pph||0),eby:user.email,ets:serverTimestamp()};if(rs){u.st='pending';u.rn='';u.ab=''}
-  try{await updateDoc(doc(db,'trx',ed.id),u);om.add(d.slice(0,7));const t0=S.trx.find(x=>x.id===ed.id)||{};ed=null;if(d>cut)cut=d;draw();if(rs)waModal({d,k,n:u.n,a,ppn:u.ppn,pph:u.pph,by:t0.by||user.email})}catch(e){alert('Gagal menyimpan: '+e.message)}};
+  const rs=!!ed.resub,u={d,k,rk:ed.rk,ru:ed.ru,n:ed.n,a,ppn:Math.max(0,+ed.ppn||0),pph:Math.max(0,+ed.pph||0),eby:user.email,ets:serverTimestamp()};if(rs){u.st='pending';u.rn='';u.ab=''}
+  try{await updateDoc(doc(db,'trx',ed.id),u);om.add(d.slice(0,7));const t0=S.trx.find(x=>x.id===ed.id)||{};ed=null;if(d>cut)cut=d;draw();if(rs)waModal({d,k,rk:u.rk,ru:u.ru,n:u.n,a,ppn:u.ppn,pph:u.pph,by:t0.by||user.email})}catch(e){alert('Gagal menyimpan: '+e.message)}};
 A.resub=id=>{const t=S.trx.find(x=>x.id===id);if(!t||stOf(t)!=='rejected')return;
-  if(isP()){gid2=id;modal(`<h2>✏️ Perbaiki &amp; ajukan ulang</h2><p class="er" style="font-size:13px"><b>Permintaan bendahara:</b> ${esc(t.rn||'-')}</p>
+  if(isP()){gid2=id;Object.assign(RS,{k:t.k,rk:t.rk||'',ru:t.ru||''});PU.rs=null;modal(`<h2>✏️ Perbaiki &amp; ajukan ulang</h2><p class="er" style="font-size:13px"><b>Permintaan bendahara:</b> ${esc(t.rn||'-')}</p>
     <label class="mu" style="font-size:12px;font-weight:700">Nama pengaju *</label><input id="rs_p" value="${esc(pnm||t.pn||'')}">
     <label class="mu" style="font-size:12px;font-weight:700">No. WhatsApp pengaju *</label><input id="rs_w" type="tel" inputmode="tel" value="${esc(t.pw||PF.pw||'')}" placeholder="08xxxxxxxxxx">
     <label class="mu" style="font-size:12px;font-weight:700">Tanggal</label><input id="rs_d" type="date" value="${esc(t.d)}">
-    <label class="mu" style="font-size:12px;font-weight:700">Item anggaran</label><select id="rs_k" style="width:100%;margin-bottom:6px">${S.items.map(i=>`<option value="${esc(i.k)}" ${i.k===t.k?'selected':''}>${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('')}</select>
+    ${picker('rs')}
     <label class="mu" style="font-size:12px;font-weight:700">Keterangan</label><input id="rs_n" value="${esc(t.n||'')}">
     <label class="mu" style="font-size:12px;font-weight:700">Jumlah (Rp)</label><input id="rs_a" type="number" min="0" value="${esc(t.a)}">
     <label class="mu" style="font-size:12px;font-weight:700">PPN (Rp)</label><input id="rs_ppn" type="number" min="0" value="${esc(t.ppn||0)}">
     <label class="mu" style="font-size:12px;font-weight:700">PPh (Rp)</label><input id="rs_pph" type="number" min="0" value="${esc(t.pph||0)}">
     <div class="f"><button class="btn p" onclick="A.resubP()">📤 Ajukan ulang</button><button class="btn" onclick="A.cm()">Batal</button></div>`);return}
-ed={id,d:t.d,k:t.k,n:t.n||'',a:t.a,ppn:t.ppn||0,pph:t.pph||0,resub:true};om.add(t.d.slice(0,7));tab='trx';draw()};
-A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value,kb=$('tb')?$('tb').checked:true;
+ed={id,d:t.d,k:t.k,rk:t.rk||'',ru:t.ru||'',n:t.n||'',a:t.a,ppn:t.ppn||0,pph:t.pph||0,resub:true};PU.ed=null;om.add(t.d.slice(0,7));tab='trx';draw()};
+A.add=async()=>{const a=+$('ta').value,{k,rk,ru}=AF,d=$('td').value,kb=$('tb')?$('tb').checked:true;
   if(!k||!d||!(a>0))return alert('Lengkapi tanggal, item, dan jumlah.');
+  if(needR(k,rk))return alert('Pilih rincian belanjanya.');
   if(kb&&!isB()&&!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
-  const t={d,k,n:$('tn').value,a,by:user.email};if(kb)t.st='pending';
-  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});om.add(d.slice(0,7));
+  const t={d,k,rk,ru,n:$('tn').value,a,by:user.email};if(kb)t.st='pending';
+  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});om.add(d.slice(0,7));AF.k=AF.rk=AF.ru='';
     if(kb){draw();if(!isB())waModal(t)}else if(d>cut){cut=d;draw()}}catch(e){alert(e.message)}};
 A.del=async id=>{if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun superadmin.');if(confirm('Hapus transaksi ini?'))try{await deleteDoc(doc(db,'trx',id))}catch(e){alert('Gagal menghapus: '+e.message)}};
 
@@ -324,19 +365,18 @@ function vPjk(){
 
 // ===== Tampilan akun pengaju (hanya mengajukan transaksi) =====
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-const PF={d:'',k:'',n:'',a:'',ppn:'',pph:'',pw:''};
+const PF={d:'',k:'',rk:'',ru:'',n:'',a:'',ppn:'',pph:'',pw:''};
 const normWa=x=>{let d=String(x||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d};
 const waOk=d=>/^62\d{8,13}$/.test(d);
 A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}};
 function vTrxP(){
   if(!PF.d)PF.d=today();
-  const opts='<option value="">— pilih item anggaran —</option>'+S.items.map(i=>`<option value="${esc(i.k)}" ${PF.k===i.k?'selected':''}>${esc(i.k)} — ${esc(i.u).slice(0,60)}</option>`).join('');
   return `<div class="card"><h2>📝 Ajukan transaksi ke bendahara</h2>
   <p class="mu" style="margin-top:0">Akun ini dipakai bergantian. Hanya <b>satu orang</b> yang dapat masuk pada satu waktu, jadi klik <b>Keluar</b> setelah selesai.</p>
+  ${picker('pf')}
   <div class="f"><label>Nama pengaju *<input value="${esc(pnm)}" placeholder="Nama Anda" oninput="A.fs('pn',this.value)"></label>
   <label>No. WhatsApp pengaju *<input type="tel" inputmode="tel" value="${esc(PF.pw)}" placeholder="08xxxxxxxxxx" oninput="A.fs('pw',this.value)"></label>
   <label>Tanggal<input type="date" value="${esc(PF.d)}" oninput="A.fs('d',this.value)"></label>
-  <label>Item anggaran<select onchange="A.fs('k',this.value)">${opts}</select></label>
   <label>Keterangan<input value="${esc(PF.n)}" placeholder="Uraian transaksi" oninput="A.fs('n',this.value)"></label>
   <label>Jumlah tanpa pajak (Rp)<input type="number" min="0" value="${esc(PF.a)}" oninput="A.fs('a',this.value)"></label>
   <label>PPN (Rp)<input type="number" min="0" value="${esc(PF.ppn)}" placeholder="0" oninput="A.fs('ppn',this.value)"></label>
@@ -348,13 +388,15 @@ A.addP=async()=>{if(!isP())return;const a=+PF.a,pn=(pnm||'').trim();
   if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
   if(!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
   const ppn=Math.max(0,+PF.ppn||0),pph=Math.max(0,+PF.pph||0);
-  const t={d:PF.d,k:PF.k,n:PF.n,a,ppn,pph,by:user.email,pn,pw,st:'pending',sid:SID};
-  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.n='';PF.a='';PF.ppn='';PF.pph='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
-A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,ppn=Math.max(0,+$('rs_ppn').value||0),pph=Math.max(0,+$('rs_pph').value||0),pn=$('rs_p').value.trim(),d=$('rs_d').value,k=$('rs_k').value,pw=normWa($('rs_w').value);
+  if(needR(PF.k,PF.rk))return alert('Pilih rincian belanjanya.');
+  const t={d:PF.d,k:PF.k,rk:PF.rk,ru:PF.ru,n:PF.n,a,ppn,pph,by:user.email,pn,pw,st:'pending',sid:SID};
+  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.rk='';PF.ru='';PF.n='';PF.a='';PF.ppn='';PF.pph='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
+A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,ppn=Math.max(0,+$('rs_ppn').value||0),pph=Math.max(0,+$('rs_pph').value||0),pn=$('rs_p').value.trim(),d=$('rs_d').value,{k,rk,ru}=RS,pw=normWa($('rs_w').value);
   if(!pn||!k||!d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
   if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
-  try{await updateDoc(doc(db,'trx',id),{d,k,n:$('rs_n').value,a,ppn,pph,pn,pw,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
-    PF.pw=pw;waModal({d,k,n:$('rs_n').value,a,ppn,pph,by:user.email,pn,pw})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
+  if(needR(k,rk))return alert('Pilih rincian belanjanya.');
+  try{await updateDoc(doc(db,'trx',id),{d,k,rk,ru,n:$('rs_n').value,a,ppn,pph,pn,pw,st:'pending',rn:'',ab:'',sid:SID,eby:user.email,ets:serverTimestamp()});pnm=pn;
+    PF.pw=pw;waModal({d,k,rk,ru,n:$('rs_n').value,a,ppn,pph,by:user.email,pn,pw})}catch(e){alert('Gagal mengajukan ulang: '+e.message)}};
 let gid2=null;
 
 // ===== Menu Persetujuan Bendahara =====
@@ -362,7 +404,7 @@ function vApv(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),B=isB();
   const P=S.trx.filter(t=>stOf(t)==='pending').sort((a,b)=>a.d.localeCompare(b.d)),Rj=S.trx.filter(t=>stOf(t)==='rejected').sort((a,b)=>b.d.localeCompare(a.d)).slice(0,20);
   const mine=t=>(t.by||'').toLowerCase()===(user.email||'').toLowerCase();
-  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}${payInfo(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${act}</td></tr>`;
+  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}${payInfo(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${act}</td></tr>`;
   const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>';
   const cP=`<div class="card"><div class="top"><h2>✅ Persetujuan transaksi ${P.length?`<span class="chip">${P.length} menunggu · ${rp(P.reduce((s,t)=>s+t.a,0))}</span>`:''}</h2>${B&&P.length?'<button class="btn p" onclick="A.apAll()">✅ Setujui semua</button>':''}</div>
   <p class="mu">${B?'Anda masuk sebagai bendahara. Saat menyetujui, pilih metode bayar; saldonya langsung berkurang. Transaksi masuk realisasi setelah No. SPBY diisi Catat SPBY, dan disahkan setelah No. SPP masuk. Jika ditolak, tulis alasan dan perbaikan yang diminta agar pengaju dapat memperbaikinya.':'Hanya akun bendahara yang dapat menyetujui atau menolak. Anda dapat memantau statusnya di sini.'}</p>
@@ -452,7 +494,7 @@ A.sq=v=>{sq=v;const e=$('spl');if(e)e.innerHTML=spList()};
 A.sall=()=>{sall=!sall;A.sq(sq)};
 function spCard(t){
   const done=stOf(t)==='approved';
-  return `<div class="spc"><div class="sph"><div><span class="mu">${t.d}</span> · <span class="code">${esc(t.k)}</span><br>${esc(itemName(t.k))}<br><b>${esc(t.n||'-')}</b>${t.mid?`<br><span class="mu" style="font-size:11.5px">💳 ${esc(mName(t.mj,t.mke))}${t.mket?' · '+esc(t.mket):''}</span>`:''}</div>
+  return `<div class="spc"><div class="sph"><div><span class="mu">${t.d}</span> · <span class="code">${esc(t.k)}</span><br>${esc(itemName(t.k))}${rincHtml(t)}<br><b>${esc(t.n||'-')}</b>${t.mid?`<br><span class="mu" style="font-size:11.5px">💳 ${esc(mName(t.mj,t.mke))}${t.mket?' · '+esc(t.mket):''}</span>`:''}</div>
   <div class="r"><b>${rp(t.a)}</b>${taxTxt(t)}<br><span class="chip">${done?'✅ disahkan':t.noSpby?'📌 masuk realisasi':'⏳ belum masuk realisasi'}</span></div></div>
   <div class="spf">${NOS.map(([f,l])=>`<label>${l}<input value="${esc(noVal(t,f))}" placeholder="${l}" oninput="A.no('${t.id}','${f}',this.value)"></label>`).join('')}
   <div class="spb"><button class="btn ${done?'p':''}" onclick="A.nosave('${t.id}')">💾 ${done?'Simpan perbaikan':'Simpan'}</button>${done?'':`<button class="btn p" onclick="A.sahkan('${t.id}')">✅ Sahkan</button>`}</div></div></div>`}
@@ -485,7 +527,7 @@ A.sahkan=async id=>{if(!isC())return;const t=S.trx.find(x=>x.id===id);if(!t||stO
 // ===== Penolakan =====
 let rjid=null;
 function waRej(t){const w=normWa(t.pw||(waAkun||{})[nm(t.by)]||'');
-  const msg=`*SIRENKU - Transaksi DITOLAK Bendahara*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\n\n*Alasan / perbaikan yang diminta:*\n${t.rn||'-'}\n\nDitolak oleh: ${nm(user.email)}\nSilakan perbaiki dan ajukan ulang di aplikasi SIRENKU:\n${appUrl()}`;
+  const msg=`*SIRENKU - Transaksi DITOLAK Bendahara*\nTanggal: ${t.d}\nItem: ${t.k}${itemName(t.k)?' — '+itemName(t.k):''}${rinc(t)?'\nRincian: '+rinc(t):''}\nKeterangan: ${t.n||'-'}\nJumlah: ${rp(t.a)}\n\n*Alasan / perbaikan yang diminta:*\n${t.rn||'-'}\n\nDitolak oleh: ${nm(user.email)}\nSilakan perbaiki dan ajukan ulang di aplikasi SIRENKU:\n${appUrl()}`;
   return 'https://wa.me/'+w+'?text='+encodeURIComponent(msg)}
 A.rj=id=>{if(!isB())return;rjid=id;const t=S.trx.find(x=>x.id===id);if(!t)return;
   modal(`<h2>❌ Tolak transaksi</h2><p><b>${rp(t.a)}</b> · ${esc(t.n||t.k)}<br><span class="mu" style="font-size:12.5px">diajukan oleh ${esc(who(t))}</span></p>
