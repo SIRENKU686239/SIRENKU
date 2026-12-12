@@ -2,6 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {getFirestore,runTransaction,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,bendahara,superadmin,akun,DOMAIN,waAkun,pengaju,catatspby} from "./firebase-config.js";
+import {hitung,JENIS,PTKP_LIST} from "./pajak.js";
 
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
@@ -68,12 +69,12 @@ A.login=async()=>{try{await signInWithEmailAndPassword(auth,toEmail($('em').valu
 
 function draw(){
   if(!user)return;
-  let T=isP()?[['trx','Ajukan Transaksi','📝']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
+  let T=isP()?[['trx','Ajukan Transaksi','📝'],['pjk','Kalkulator Pajak','🧮']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
   $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
   ${isP()?'':`<label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>`}
   ${installBtn()}<span class="usr">👤 ${esc(nm(user.email))}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
   <nav class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')"><span class="ti">${t[2]}</span>${t[1]}${(t[0]==='apv'||t[0]==='spby')&&tabBadge()?` <span class="chip">${tabBadge()}</span>`:''}</button>`).join('')}</nav>
-  ${banner()}<div id="main">${{ring:vRing,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev}[tab]()}</div>`;
+  ${banner()}<div id="main">${{ring:vRing,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk}[tab]()}</div>`;
   if($('cut'))$('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring'){drawFlt();drawTbl()}
 }
@@ -278,6 +279,46 @@ A.add=async()=>{const a=+$('ta').value,k=$('tk').value,d=$('td').value,kb=$('tb'
   try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});om.add(d.slice(0,7));
     if(kb){draw();if(!isB())waModal(t)}else if(d>cut){cut=d;draw()}}catch(e){alert(e.message)}};
 A.del=async id=>{if(!isSA())return alert('Hapus hanya dapat dilakukan oleh akun superadmin.');if(confirm('Hapus transaksi ini?'))try{await deleteDoc(doc(db,'trx',id))}catch(e){alert('Gagal menghapus: '+e.message)}};
+
+// ===== Kalkulator pajak (akun pengaju) — aturan di pajak.js, mengacu ke materi DJP =====
+const C={j:'brg',v:'',inc:true,ppn:true,rek:'pkp',sk:'biasa',exPph:false,exPpn:false,via:false,net:false,gol:'3',cum:'',w:'',n:'',st:'TK0',bruto:'',iuran:'',masa:'bln',sdh:'',setahun:''};
+const cOpt=(l,sel)=>l.map(([k,t])=>`<option value="${esc(k)}" ${k===sel?'selected':''}>${esc(t)}</option>`).join('');
+const cIn=(f,lb,ph)=>`<label>${lb}<input type="number" min="0" inputmode="numeric" value="${esc(C[f])}" placeholder="${esc(ph||'')}" oninput="A.cs('${f}',this.value)"></label>`;
+const cSel=(f,lb,l)=>`<label>${lb}<select onchange="A.cc('${f}',this.value)">${cOpt(l,C[f])}</select></label>`;
+const cCk=(f,lb)=>`<label style="flex-direction:row;align-items:flex-start;gap:8px;font-size:13.5px;color:var(--tx)"><input type="checkbox" style="margin-top:3px;width:17px;height:17px;accent-color:var(--ac)" ${C[f]?'checked':''} onchange="A.cc('${f}',this.checked)"><span>${lb}</span></label>`;
+A.cs=(f,v)=>{C[f]=v;const e=$('cres');if(e)e.innerHTML=cRes()};
+A.cc=(f,v)=>{C[f]=v;if(f==='j'){C.v='';C.cum=''}draw()};
+function cRes(){
+  const R=hitung(C.j,C);
+  if(R.kosong)return '<p class="mu">Isi nilai di atas untuk melihat hasil perhitungan.</p>';
+  const f=v=>typeof v==='number'?rp(v):esc(v);
+  let h=`<div class="sc"><table>${R.rows.map(r=>`<tr><td class="${r.c==='mu'?'mu':''}">${r.b?'<b>'+esc(r.k)+'</b>':esc(r.k)}</td><td class="r ${r.c&&r.c!=='mu'?r.c:''}">${r.b?'<b>'+f(r.v)+'</b>':f(r.v)}</td></tr>`).join('')}</table></div>`;
+  if(R.warn)h+=`<p class="wr"><b>⚠ ${esc(R.warn)}</b></p>`;
+  h+=(R.notes||[]).map(n=>`<p class="mu" style="margin:6px 0;font-size:13px">ℹ️ ${esc(n)}</p>`).join('');
+  if(!R.warn)h+=`<div class="chip" style="margin:8px 0;display:block;border-radius:12px;padding:8px 12px">Akan diisikan ke form pengajuan → Jumlah tanpa pajak <b>${rp(R.a)}</b> · PPN <b>${rp(R.ppn||0)}</b> · PPh <b>${rp(R.pph||0)}</b></div><button class="btn p" onclick="A.cuse()">📝 Pakai angka ini di form pengajuan</button>`;
+  return h}
+A.cuse=()=>{const R=hitung(C.j,C);if(R.kosong||R.warn)return;PF.a=String(R.a);PF.ppn=String(R.ppn||0);PF.pph=String(R.pph||0);if(!PF.n)PF.n=R.ket||'';tab='trx';draw()};
+function vPjk(){
+  const j=C.j,bj=j==='brg'||j==='jasa';let f='';
+  if(bj)f=cIn('v',C.net?'Uang bersih yang harus diterima rekanan (Rp)':(j==='brg'?'Nilai pembelian (Rp)':'Nilai jasa / sewa (Rp)'))+
+    `<div style="flex:1 1 100%">${cCk('net','<b>Hitung mundur</b>: rekanan harus menerima bersih sejumlah nilai di atas (harga kontrak dihitung otomatis, belum termasuk PPN)')}</div>`+
+    `<div style="flex:1 1 100%;display:flex;flex-direction:column;gap:8px">${cCk('ppn','Barang/jasa kena PPN')}${C.ppn&&!C.net?cCk('inc','Nilai di atas <b>sudah termasuk PPN</b> (jika tidak dicentang, PPN ditambahkan di atas nilai)'):''}</div>`+
+    cSel('rek','Status rekanan',[['pkp','PKP (Pengusaha Kena Pajak)'],['non','Bukan PKP']])+
+    cSel('sk','Status pajak rekanan',[['biasa','Biasa'],['pp55','Punya Surat Keterangan PP 55/2022 (atau PP 23/2018)'],['skb','Punya SKB Pemotongan/Pemungutan']])+
+    `<div style="flex:1 1 100%;display:flex;flex-direction:column;gap:8px">${cCk('exPph',j==='brg'?'Dikecualikan dari PPh 22: BBM, listrik, gas, pelumas, air minum/PDAM, benda pos':'Dikecualikan dari PPh 23: jasa yang sudah dipotong PPh 21')}
+    ${C.ppn?cCk('exPpn','PPN tidak dipungut bendahara: BBM/non-BBM Pertamina, telepon, tiket pesawat, pengadaan tanah, fasilitas PPN dibebaskan, Kartu Kredit Pemerintah'):''}
+    ${cCk('via','Dibayar dengan UP lewat Pihak Lain pada Sistem Informasi Pengadaan (pajak sudah dipungut pihak lain)')}</div>`;
+  else if(j==='pri')f=cIn('v','Penghasilan bruto (Rp)')+cIn('cum','Akumulasi bruto tahun ini sebelum transaksi (Rp)','0');
+  else if(j==='tanah')f=cIn('v','Harga sewa (Rp)');
+  else if(j==='honor')f=cSel('gol','Pangkat / golongan',[['12','Golongan I / II (0%)'],['3','Golongan III (5%)'],['4','Golongan IV / Pejabat Negara (15%)']])+cIn('v','Honorarium bruto (Rp)');
+  else if(j==='pes')f=cIn('v','Hadiah / penghasilan bruto (Rp)')+cIn('cum','Akumulasi bruto tahun ini sebelum transaksi (Rp)','0');
+  else if(j==='upah')f=cIn('w','Upah per hari (Rp)')+cIn('n','Jumlah hari kerja bulan ini');
+  else if(j==='gaji')f=cSel('st','Status PTKP',PTKP_LIST.map(x=>[x,x.replace('TK','TK/').replace(/^K(\d)/,'K/$1')]))+cSel('masa','Masa pajak',[['bln','Januari – November (TER)'],['des','Desember (hitung setahun)']])+cIn('bruto','Penghasilan bruto per bulan (Rp)')+cIn('iuran','Iuran pensiun per bulan (Rp)','0')+
+    (C.masa==='des'?cIn('setahun','Bruto setahun (kosongkan = 12 x bulanan)')+cIn('sdh','PPh Jan–Nov sudah dipotong (kosongkan = 11 x TER)'):'');
+  return `<div class="card"><h2>🧮 Kalkulator pajak</h2>
+  <p class="mu" style="margin-top:0">Perhitungan mengikuti materi DJP "Kewajiban Perpajakan Bagi Instansi Pemerintah". Hasilnya bisa langsung dipakai di form pengajuan transaksi. Bendahara tetap yang memverifikasi dan menyetor pajaknya.</p>
+  <div class="f">${cSel('j','Jenis transaksi',JENIS)}</div><div class="f" style="margin-top:10px">${f}</div></div>
+  <div class="card"><h2>📊 Hasil perhitungan</h2><div id="cres">${cRes()}</div></div>`}
 
 // ===== Tampilan akun pengaju (hanya mengajukan transaksi) =====
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
