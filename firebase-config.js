@@ -32,3 +32,7 @@ export const pengaju = { emails: [akun.pengaju] };
 
 // Akun Catat SPBY: mengisi No. SPP agar transaksi yang disetujui sah masuk realisasi.
 export const catatspby = { emails: [akun.catatspby] };
+
+// Penyimpanan data dukung (SPJ, undangan, dll.) ke Google Drive lewat Google Apps Script. Lihat drive-upload.gs.
+// Isi url dengan alamat web app hasil Deploy (berakhiran /exec).
+export const drive = { url: "" };

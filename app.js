@@ -3,6 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "htt
 import {getFirestore,runTransaction,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,bendahara,superadmin,akun,DOMAIN,waAkun,pengaju,catatspby} from "./firebase-config.js";
 import {hitung,JENIS,PTKP_LIST} from "./pajak.js";
+import * as CFG from "./firebase-config.js";
 
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
@@ -79,6 +80,7 @@ function draw(){
   ${banner()}<div id="main">${{ring:vRing,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk}[tab]()}</div>`;
   if($('cut'))$('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring'){drawFlt();drawTbl()}
+  else if(isP()&&tab==='trx'&&PF.jt&&$('flt')){drawFlt()}
 }
 A.go=t=>{tab=t;ed=null;draw()};A.out=async()=>{if(isP())await releaseSession();signOut(auth)};
 
@@ -180,6 +182,7 @@ function detHtml(i,dd){
   if(full&&tot!==i.p)h+=`<tr><td colspan="3" class="wr">⚠ Selisih rincian terhadap pagu akun</td><td class="r wr">${rp(i.p-tot)}</td><td></td><td></td></tr>`;
   return h+'</table></div>'}
 function drawTbl(){
+  if(isP()){const e=$('pkl_pf');if(e)e.innerHTML=pkList('pf');return}
   const R=real(),RP=realPj(),el=$('tbl');if(!el)return;$('q').oninput=e=>{q=e.target.value;drawSum();drawTbl()};
   const ql=q.toLowerCase(),dq=fd.trim(),rows=sel();let TP=0,TR=0,TX=0;
   el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu${dq?' (terfilter)':''}</th><th class="r">Realisasi (tanpa pajak)</th><th class="r">Pajak</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
@@ -209,12 +212,25 @@ function pkRows(c){
     const base=[i.k,i.u,...Object.values(i.L||{})].join(' ').toLowerCase(),K=dkeys(i);
     (hasD(i)?i.d:[null]).forEach((x,n)=>{if(u.sk&&(si||satTxt(x&&dlabel(x)))!==u.sk)return;const h=x?base+' '+dtext(x):base;if(w.every(y=>h.includes(y)))out.push({i,x,rk:x?K[n]:''})})});
   return out}
+function pkRowsP(){const dq=fd.trim().toLowerCase(),out=[];
+  S.items.forEach(i=>{if(!passSel(i))return;const K=dkeys(i);
+    (hasD(i)?i.d:[null]).forEach((x,n)=>{if(dq&&(!x||!dtext(x).includes(dq)))return;out.push({i,x,rk:x?K[n]:''})})});
+  return out}
 function pkList(c){
-  const R=pkRows(c),M={};
+  const P=c==='pf'&&isP();
+  if(P&&!filterOn())return '<p class="mu" style="padding:8px 11px;margin:0">Pilih satu atau beberapa filter di atas (mis. Satker) untuk menampilkan daftar akun dan rincian belanja.</p>';
+  const R=P?pkRowsP():pkRows(c),M={};
   return (R.slice(0,40).map(({i,x,rk})=>{const m=M[i.k]||(M[i.k]=realD(i)),sisa=(x?x.a:i.p)-(m[rk]||0);
     return `<button type="button" class="pko" data-c="${c}" data-k="${esc(i.k)}" data-r="${esc(rk)}" onclick="A.pks(this.dataset.c,this.dataset.k,this.dataset.r)"><b>${esc(x?dlabel(x):i.u)}</b><span class="code">${esc(i.k)}</span><span class="mu">${satOf(i)?esc(satOf(i))+' · ':''}${x?esc(i.u)+' · ':''}sisa ${rp(sisa)}</span></button>`}).join('')||'<p class="mu" style="padding:6px">Tidak ada yang cocok. Coba kata kunci lain atau ubah satker.</p>')+
   (R.length>40?`<p class="mu" style="padding:6px">Menampilkan 40 dari ${R.length}. Ketik kata kunci agar lebih sempit.</p>`:'')}
+function pkBodyP(){
+  const i=PF.k&&S.items.find(x=>x.k===PF.k);
+  if(i&&!needR(PF.k,PF.rk)){const r=rinc(PF);
+    return `<div class="pks"><div><span class="code">${esc(i.k)}</span><br>${esc(satOf(i))?'<b>'+esc(satOf(i))+'</b> · ':''}${esc(i.u)}${r?`<br><b>↳ ${esc(r)}</b>`:''}</div><button type="button" class="btn" onclick="A.pkx('pf')">🔁 Ganti</button></div>`}
+  return (i?`<p class="wr" style="margin:0 0 6px;font-size:12.5px">Akun ${esc(i.k)} dipilih, tetapi rincian belanjanya belum. Pilih di bawah.</p>`:'')+
+  `<div id="flt"></div><div class="pkl" id="pkl_pf" style="margin-top:10px">${pkList('pf')}</div>`}
 function pkBody(c){
+  if(c==='pf'&&isP())return pkBodyP();
   const o=pkObj(c),i=o&&S.items.find(x=>x.k===o.k);
   if(i&&!needR(o.k,o.rk)){const r=rinc(o);
     return `<div class="pks"><div><span class="code">${esc(i.k)}</span><br>${esc(i.u)}${r?`<br><b>↳ ${esc(r)}</b>`:''}</div><button type="button" class="btn" onclick="A.pkx('${c}')">🔁 Ganti</button></div>`}
@@ -223,13 +239,15 @@ function pkBody(c){
   `<div class="pkf"><select onchange="A.pkf('${c}','sk',this.value)"><option value="">Semua satker</option>${satList().map(x=>`<option ${u.sk===x?'selected':''}>${x}</option>`).join('')}</select>
   <input type="search" value="${esc(u.q)}" placeholder="🔍 Ketik kata kunci, mis. kendaraan jabatan" oninput="A.pkf('${c}','q',this.value)"></div><div class="pkl" id="pkl_${c}">${pkList(c)}</div>`}
 const picker=c=>`<div class="pk"><span class="mu pkt">Item &amp; rincian belanja *</span><div id="pk_${c}">${pkBody(c)}</div></div>`;
-const pkDraw=c=>{const e=$('pk_'+c);if(e)e.innerHTML=pkBody(c)};
+const pkDraw=c=>{const e=$('pk_'+c);if(e){e.innerHTML=pkBody(c);if(c==='pf'&&isP()&&$('flt'))drawFlt()}};
 A.pkf=(c,f,v)=>{pku(c)[f]=v;const e=$('pkl_'+c);if(e)e.innerHTML=pkList(c)};
 A.pks=(c,k,rk)=>{const o=pkObj(c);if(!o)return;o.k=k;o.rk=rk;o.ru='';o.ru=rinc(o);pkDraw(c)};
 A.pkx=c=>{const o=pkObj(c);if(!o)return;const i=S.items.find(x=>x.k===o.k);o.k='';o.rk='';o.ru='';if(i&&!pku(c).q)pku(c).q=i.k;pkDraw(c)};
 
 // ===== Status transaksi, sandi, modal =====
 const stOf=t=>t.st||'approved';
+const JT={reim:'Reimbursement',ifs:'Imprest Fund System (IFS)',ca:'Cash Advance'};
+const lampTrx=t=>(t.jt?`<br><span class="chip">${esc(JT[t.jt]||t.jt)}</span>`:'')+((t.lamp||[]).length?'<br>'+t.lamp.filter(l=>/^https:\/\/(drive|docs)\.google\.com\//.test(l.u||'')).map(l=>`<a href="${esc(l.u)}" target="_blank" rel="noopener" style="font-size:12.5px">📎 ${esc(l.lb)}: ${esc(l.n)}</a>`).join('<br>'):'');
 const npend=()=>S.trx.filter(t=>stOf(t)==='pending').length;
 const isSA=()=>!!user&&(superadmin.emails||[]).some(e=>e.toLowerCase()===(user.email||'').toLowerCase());
 const myRej=()=>user?S.trx.filter(t=>stOf(t)==='rejected'&&(t.by||'').toLowerCase()===(user.email||'').toLowerCase()):[];
@@ -304,7 +322,7 @@ function histHtml(){
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(inReal).reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
     return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span>${belHtml(l)}</button>`+
     (open?`<div class="sc"><table><tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>`+
-    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)||isSA()?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
+    l.map(t=>ed&&ed.id===t.id?editRow(t,m):`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}${m[t.k]==null?' <span class="wr">⚠ kode item tidak ditemukan — pilih item yang benar lewat ⚙️</span>':''}</td><td>${esc(t.n)}${lampTrx(t)}${t.eby?`<br><span class="mu" style="font-size:11.5px">✏️ diedit oleh ${esc(nm(t.eby))}</span>`:''}${stChip(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${canEdit(t)||isSA()?`<button class="btn gear" onclick="A.gear('${t.id}')" title="Koreksi / Hapus" aria-label="Koreksi atau hapus transaksi">⚙️</button>`:''}</td></tr>`).join('')+`</table></div>`:'')+`</div>`}).join('')}
 A.tm=ym=>{om.has(ym)?om.delete(ym):om.add(ym);const h=$('hist');if(h)h.innerHTML=histHtml()};
 
 // ===== Edit transaksi =====
@@ -390,15 +408,86 @@ function vPjk(){
 
 // ===== Tampilan akun pengaju (hanya mengajukan transaksi) =====
 const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-const PF={d:'',k:'',rk:'',ru:'',n:'',a:'',ppn:'',pph:'',pw:''};
+const PF={d:'',k:'',rk:'',ru:'',n:'',a:'',ppn:'',pph:'',pw:'',jt:''};
 const normWa=x=>{let d=String(x||'').replace(/\D/g,'');if(d.startsWith('0'))d='62'+d.slice(1);else if(d.startsWith('8'))d='62'+d;return d};
 const waOk=d=>/^62\d{8,13}$/.test(d);
-A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}};
+A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}if(f==='d')lampDraw()};
+// ---- Lampiran / data dukung: jenis transaksi, kompres otomatis, simpan ke Google Drive (lewat Google Apps Script) ----
+const JTD={reim:['🔁','Reimbursement','Dibayar dulu, lalu diganti. Wajib upload SPJ.'],ifs:['💵','Imprest Fund System (IFS)','SPJ wajib untuk transaksi bulan Februari dan seterusnya.'],ca:['🧳','Cash Advance','Wajib upload salah satu: undangan, surat tugas, memo, nodin, atau SPPD.']};
+const CADOC=['Undangan','Surat Tugas','Memo','Nodin','SPPD'];
+let PFL=[],PFLB='Undangan',lampBusy='';
+const MAXRAW=30*1024*1024,MAXOUT=10*1024*1024;
+const fmtB=n=>n>=1048576?(n/1048576).toFixed(2).replace('.',',')+' MB':Math.max(1,Math.round(n/1024))+' KB';
+const driveUrl=()=>((CFG.drive&&CFG.drive.url)||'').trim();
+function lampNeed(){
+  if(PF.jt==='reim')return {on:true,t:'Upload SPJ *',msg:'Upload SPJ terlebih dahulu (jenis Reimbursement).'};
+  if(PF.jt==='ifs'){const m=+String(PF.d||'').slice(5,7);return m>=2?{on:true,t:'Upload SPJ *',msg:'Upload SPJ terlebih dahulu (IFS bulan Februari dan seterusnya).'}:{on:false}}
+  if(PF.jt==='ca')return {on:true,ca:true,t:'Dokumen pendukung * (minimal salah satu: undangan, surat tugas, memo, nodin, SPPD)',msg:'Upload minimal satu dokumen: undangan, surat tugas, memo, nodin, atau SPPD.'};
+  return {on:false}}
+function lampBody(){
+  if(!PF.jt)return '';
+  const n=lampNeed();
+  if(!n.on)return '<p class="mu" style="margin:0 0 10px">IFS untuk bulan Januari: SPJ belum diperlukan. Kolom upload SPJ muncul jika tanggal transaksi bulan Februari atau setelahnya.</p>';
+  return `<span class="mu pkt">${esc(n.t)}</span>
+  <div class="lmp"><div class="f">${n.ca?`<label>Jenis dokumen<select onchange="PFLB=this.value">${CADOC.map(x=>`<option ${PFLB===x?'selected':''}>${x}</option>`).join('')}</select></label>`:''}
+  <label>${n.ca?'Pilih file (format bebas)':'Pilih file SPJ (foto, PDF, dll.)'}<input type="file" multiple ${n.ca?'':'accept="image/*,.pdf"'} onchange="A.pfile(this)"></label></div>
+  <p class="mu" style="font-size:12px;margin:6px 0">Foto dan PDF dikompres otomatis sebelum diunggah. Tersimpan otomatis di Google Drive saat Anda menekan “Ajukan”. Maks. ${fmtB(MAXOUT)} per file.</p>
+  <div id="lampst" class="wr" style="font-size:12.5px">${esc(lampBusy)}</div>
+  ${PFL.length?PFL.map((x,i)=>`<div class="lmi"><span>📎 <b>${esc(x.lb)}</b> · ${esc(x.name)} <span class="mu">(${fmtB(x.so)}${x.sz<x.so?' → <b class="ok">'+fmtB(x.sz)+'</b>':''})</span></span><button type="button" class="btn d" onclick="A.pfdel(${i})">✖</button></div>`).join(''):'<p class="er" style="font-size:12.5px;margin:4px 0">Belum ada file yang diunggah.</p>'}</div>`}
+const lampDraw=()=>{const e=$('lamp');if(e)e.innerHTML=lampBody()};
+A.jt=v=>{PF.jt=v;PFL=[];lampBusy='';draw()};
+A.pfdel=i=>{PFL.splice(i,1);lampDraw()};
+const toBlob=(cv,t,q)=>new Promise(r=>cv.toBlob(r,t,q));
+async function kompresGambar(f){
+  const bm=await createImageBitmap(f,{imageOrientation:'from-image'});
+  const sc=Math.min(1,1600/Math.max(bm.width,bm.height)),w=Math.round(bm.width*sc),h=Math.round(bm.height*sc);
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,w,h);cx.drawImage(bm,0,0,w,h);if(bm.close)bm.close();
+  return toBlob(cv,'image/jpeg',.72)}
+async function kompresPdf(f){
+  if(!window.pdfjsLib||!window.jspdf)return null;
+  const pdf=await pdfjsLib.getDocument({data:await f.arrayBuffer()}).promise;
+  if(pdf.numPages>40)return null;
+  let doc=null;
+  for(let n=1;n<=pdf.numPages;n++){
+    const pg=await pdf.getPage(n),v1=pg.getViewport({scale:1}),sc=Math.min(2.5,1800/Math.max(v1.width,v1.height)),vp=pg.getViewport({scale:sc});
+    const cv=document.createElement('canvas');cv.width=Math.round(vp.width);cv.height=Math.round(vp.height);
+    const cx=cv.getContext('2d');cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);
+    await pg.render({canvasContext:cx,viewport:vp}).promise;
+    const w=v1.width,h=v1.height,o=w>h?'l':'p',img=cv.toDataURL('image/jpeg',.6);
+    if(!doc)doc=new jspdf.jsPDF({unit:'pt',format:[w,h],orientation:o,compress:true});else doc.addPage([w,h],o);
+    doc.addImage(img,'JPEG',0,0,w,h,undefined,'FAST')}
+  return doc.output('blob')}
+// Mengembalikan {blob,name,type}; bila kompres gagal / tidak lebih kecil, file asli dipakai.
+async function kompres(f){
+  let blob=f,name=f.name,type=f.type||'application/octet-stream';
+  try{
+    if(/^image\//.test(type)&&!/svg|gif/.test(type)){const b=await kompresGambar(f);if(b&&b.size<f.size){blob=b;type='image/jpeg';name=name.replace(/\.[^.]+$/,'')+'.jpg'}}
+    else if(type==='application/pdf'||/\.pdf$/i.test(name)){const b=await kompresPdf(f);if(b&&b.size<f.size*.9){blob=b;type='application/pdf'}}
+  }catch(e){}
+  return {blob,name,type}}
+A.pfile=async inp=>{
+  const fs=[...inp.files];inp.value='';if(!fs.length)return;const n=lampNeed();
+  for(let k=0;k<fs.length;k++){const f=fs[k];
+    lampBusy=`⏳ Mengompres ${k+1}/${fs.length}: ${f.name}…`;lampDraw();
+    if(f.size>MAXRAW){alert(`${f.name} terlalu besar (${fmtB(f.size)}). Maks. ${fmtB(MAXRAW)} sebelum kompres.`);continue}
+    const r=await kompres(f);
+    if(r.blob.size>MAXOUT){alert(`${f.name} masih ${fmtB(r.blob.size)} setelah dikompres. Maks. ${fmtB(MAXOUT)} per file. Perkecil file lalu coba lagi.`);continue}
+    PFL.push({blob:r.blob,name:r.name,type:r.type,so:f.size,sz:r.blob.size,lb:n.ca?PFLB:'SPJ'})}
+  lampBusy='';lampDraw()};
+const blobB64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]);r.onerror=()=>no(new Error('Gagal membaca file'));r.readAsDataURL(b)});
+async function upDrive(x,meta){
+  const idToken=await user.getIdToken(),data=await blobB64(x.blob);
+  const r=await fetch(driveUrl(),{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({idToken,satker:meta.satker,ym:meta.ym,name:meta.prefix+x.name,mime:x.type,data})});
+  const j=await r.json();if(!j.ok)throw new Error(j.e||'Gagal menyimpan ke Google Drive');
+  return {n:x.name,lb:x.lb,u:j.url,id:j.id,sz:x.sz}}
+
 function vTrxP(){
   if(!PF.d)PF.d=today();
   return `<div class="card"><h2>📝 Ajukan transaksi ke bendahara</h2>
   <p class="mu" style="margin-top:0">Akun ini dipakai bergantian. Hanya <b>satu orang</b> yang dapat masuk pada satu waktu, jadi klik <b>Keluar</b> setelah selesai.</p>
-  ${picker('pf')}
+  <div class="pk"><span class="mu pkt">1. Jenis transaksi *</span><div class="jtg">${Object.entries(JTD).map(([k,[ic,nm2,ds]])=>`<button type="button" class="jtb ${PF.jt===k?'on':''}" onclick="A.jt('${k}')"><b>${ic} ${nm2}</b><span>${ds}</span></button>`).join('')}</div></div>
+  ${PF.jt?`<span class="mu pkt">2. Filter anggaran &amp; pilih akun *</span>${picker('pf')}
+  <div class="pk" id="lamp">${lampBody()}</div>
   <div class="f"><label>Nama pengaju *<input value="${esc(pnm)}" placeholder="Nama Anda" oninput="A.fs('pn',this.value)"></label>
   <label>No. WhatsApp pengaju *<input type="tel" inputmode="tel" value="${esc(PF.pw)}" placeholder="08xxxxxxxxxx" oninput="A.fs('pw',this.value)"></label>
   <label>Tanggal<input type="date" value="${esc(PF.d)}" oninput="A.fs('d',this.value)"></label>
@@ -406,16 +495,31 @@ function vTrxP(){
   <label>Jumlah tanpa pajak (Rp)<input type="number" min="0" value="${esc(PF.a)}" oninput="A.fs('a',this.value)"></label>
   <label>PPN (Rp)<input type="number" min="0" value="${esc(PF.ppn)}" placeholder="0" oninput="A.fs('ppn',this.value)"></label>
   <label>PPh (Rp)<input type="number" min="0" value="${esc(PF.pph)}" placeholder="0" oninput="A.fs('pph',this.value)"></label>
-  <button class="btn p" onclick="A.addP()">📤 Ajukan ke bendahara</button></div></div>`+vApv()}
+  <button class="btn p" id="pfbtn" onclick="A.addP()">📤 Ajukan ke bendahara</button></div>`:'<p class="mu" style="margin:6px 0 0">🔒 Pilih jenis transaksi terlebih dahulu. Filter anggaran, upload data dukung, dan formulir pengajuan akan muncul setelah itu.</p>'}</div>`+vApv()}
 A.addP=async()=>{if(!isP())return;const a=+PF.a,pn=(pnm||'').trim();
+  if(!PF.jt)return alert('Pilih jenis transaksi terlebih dahulu.');
   const pw=normWa(PF.pw);
   if(!pn||!PF.k||!PF.d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
   if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
   if(!String(bendahara.wa||'').replace(/\D/g,''))return alert('Nomor WhatsApp bendahara belum diisi di firebase-config.js.');
   const ppn=Math.max(0,+PF.ppn||0),pph=Math.max(0,+PF.pph||0);
   if(needR(PF.k,PF.rk))return alert('Pilih rincian belanjanya.');
-  const t={d:PF.d,k:PF.k,rk:PF.rk,ru:PF.ru,n:PF.n,a,ppn,pph,by:user.email,pn,pw,st:'pending',sid:SID};
-  try{await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});PF.k='';PF.rk='';PF.ru='';PF.n='';PF.a='';PF.ppn='';PF.pph='';draw();waModal(t)}catch(e){alert('Gagal mengajukan: '+e.message)}};
+  const nd=lampNeed();
+  if(nd.on&&!PFL.length)return alert(nd.msg);
+  if(PFL.length&&!driveUrl())return alert('Penyimpanan Google Drive belum dikonfigurasi (drive.url di firebase-config.js). Hubungi superadmin.');
+  const btn=$('pfbtn');if(btn)btn.disabled=true;
+  const it=S.items.find(x=>x.k===PF.k),meta={satker:(it&&satOf(it))||'Lainnya',ym:PF.d.slice(0,7)};
+  const jtS={reim:'REIMB',ifs:'IFS',ca:'CA'}[PF.jt],lamp=[];
+  try{
+    for(let i=0;i<PFL.length;i++){
+      if(btn)btn.textContent=`⏳ Menyimpan ke Drive ${i+1}/${PFL.length}…`;
+      lamp.push(await upDrive(PFL[i],{...meta,prefix:`${PF.d}_${jtS}_${pn.replace(/[^\w]+/g,'-')}_${PFL[i].lb.replace(/\s+/g,'')}_${i+1}_`}))}
+    if(btn)btn.textContent='⏳ Mengajukan…';
+    const t={d:PF.d,k:PF.k,rk:PF.rk,ru:PF.ru,n:PF.n,a,ppn,pph,by:user.email,pn,pw,st:'pending',sid:SID,jt:PF.jt};
+    if(lamp.length)t.lamp=lamp;
+    await addDoc(collection(db,'trx'),{...t,ts:serverTimestamp()});
+    PF.k='';PF.rk='';PF.ru='';PF.n='';PF.a='';PF.ppn='';PF.pph='';PF.jt='';PFL=[];lampBusy='';draw();waModal(t)
+  }catch(e){alert('Gagal mengajukan: '+e.message);if(btn){btn.disabled=false;btn.textContent='📤 Ajukan ke bendahara'}}};
 A.resubP=async()=>{const id=gid2,a=+$('rs_a').value,ppn=Math.max(0,+$('rs_ppn').value||0),pph=Math.max(0,+$('rs_pph').value||0),pn=$('rs_p').value.trim(),d=$('rs_d').value,{k,rk,ru}=RS,pw=normWa($('rs_w').value);
   if(!pn||!k||!d||!(a>0))return alert('Lengkapi nama pengaju, nomor WhatsApp, tanggal, item, dan jumlah.');
   if(!waOk(pw))return alert('Nomor WhatsApp tidak valid. Contoh: 081234567890');
@@ -429,7 +533,7 @@ function vApv(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),B=isB();
   const P=S.trx.filter(t=>stOf(t)==='pending').sort((a,b)=>a.d.localeCompare(b.d)),Rj=S.trx.filter(t=>stOf(t)==='rejected').sort((a,b)=>b.d.localeCompare(a.d)).slice(0,20);
   const mine=t=>(t.by||'').toLowerCase()===(user.email||'').toLowerCase();
-  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}</td><td>${esc(t.n)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}${payInfo(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${act}</td></tr>`;
+  const row=(t,act)=>`<tr><td>${t.d}</td><td><span class="code">${esc(t.k)}</span><br>${esc(m[t.k]||'')}${rincHtml(t)}</td><td>${esc(t.n)}${lampTrx(t)}<br><span class="mu" style="font-size:11.5px">diajukan oleh ${esc(who(t))}${isB()&&t.pw?` · 📱 ${esc(t.pw)}`:''}</span>${t.rn?`<br><span class="er" style="font-size:12.5px"><b>Alasan / perbaikan yang diminta:</b> ${esc(t.rn)}</span>`:''}${payInfo(t)}</td><td class="r">${rp(t.a)}${taxTxt(t)}</td><td>${act}</td></tr>`;
   const head='<tr><th>Tanggal</th><th>Item</th><th>Keterangan</th><th class="r">Jumlah (tanpa pajak)</th><th></th></tr>';
   const cP=`<div class="card"><div class="top"><h2>✅ Persetujuan transaksi ${P.length?`<span class="chip">${P.length} menunggu · ${rp(P.reduce((s,t)=>s+t.a,0))}</span>`:''}</h2>${B&&P.length?'<button class="btn p" onclick="A.apAll()">✅ Setujui semua</button>':''}</div>
   <p class="mu">${B?'Anda masuk sebagai bendahara. Saat menyetujui, pilih metode bayar; saldonya langsung berkurang. Transaksi masuk realisasi setelah No. SPBY diisi Catat SPBY, dan disahkan setelah No. SPP masuk. Jika ditolak, tulis alasan dan perbaikan yang diminta agar pengaju dapat memperbaikinya.':'Hanya akun bendahara yang dapat menyetujui atau menolak. Anda dapat memantau statusnya di sini.'}</p>

@@ -19,6 +19,14 @@ service cloud.firestore {
         && request.resource.data.get('sid', '') == get(/databases/$(database)/documents/sesi/pengaju).data.sid;
     }
 
+    // Pengaju wajib memilih jenis transaksi (reim/ifs/ca) dan melampirkan data dukung.
+    // Pengecualian: IFS pada bulan Januari tidak wajib SPJ.
+    function jenisOk() {
+      return request.resource.data.get('jt', '') in ['reim', 'ifs', 'ca']
+        && (request.resource.data.get('lamp', []).size() > 0
+            || (request.resource.data.get('jt', '') == 'ifs' && request.resource.data.get('d', '').matches('^[0-9]{4}-01-.*')));
+    }
+
     match /sesi/{id} {
       allow read, write: if isPengaju() && id == 'pengaju';
     }
@@ -29,7 +37,7 @@ service cloud.firestore {
       allow create: if request.auth != null && (
         isBendahara()
         // Pengaju: selalu berstatus pending dan harus pemegang sesi aktif.
-        || (isPengaju() && request.resource.data.get('st', '') == 'pending' && sesiAktif())
+        || (isPengaju() && request.resource.data.get('st', '') == 'pending' && sesiAktif() && jenisOk())
         // Pengguna lain: harus pending.
         || (isUmum() && request.resource.data.get('st', '') == 'pending')
         // Superadmin boleh mencatat langsung sah (data lama).
