@@ -269,8 +269,16 @@ A.gdel=async()=>{closeM();if(!isSA())return alert('Hapus hanya dapat dilakukan o
 
 // ===== Menu Transaksi =====
 function vTrx(){if(isP())return vTrxP();if(!isSA())return vTrx0();setTimeout(bindT);return vTrx0()+tpView()}
+// Filter riwayat transaksi: satker (dari item anggarannya) dan jenis belanja (51/52/53)
+let hfs='',hfj='';
+const histRows=()=>{const sm=new Map(S.items.map(i=>[i.k,satOf(i)]));return S.trx.filter(t=>(!hfs||sm.get(t.k)===hfs)&&(!hfj||jenisBel(t.k)===hfj))};
+const histChip=()=>`total s.d. ${cut}: ${rp(histRows().filter(t=>t.d<=cut&&inReal(t)).reduce((s,t)=>s+t.a,0))}${hfs||hfj?' (terfilter)':''}`;
+const histBar=()=>`<div class="f" style="margin:4px 0 12px"><label>Satker<select onchange="A.hf('s',this.value)"><option value="">Semua satker</option>${satList().map(x=>`<option ${hfs===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
+  <label>Jenis belanja<select onchange="A.hf('j',this.value)">${[['','Semua jenis'],['51','Belanja 51 (pegawai)'],['52','Belanja 52 (barang)'],['53','Belanja 53 (modal)']].map(([v,t])=>`<option value="${v}" ${hfj===v?'selected':''}>${t}</option>`).join('')}</select></label>
+  ${hfs||hfj?'<button class="btn" onclick="A.hf(\'r\',\'\')">✖ Reset filter</button>':''}</div>`;
+A.hf=(f,v)=>{if(f==='s')hfs=v;else if(f==='j')hfj=v;else{hfs='';hfj=''}const c=$('histTot'),b=$('histBar'),h=$('hist');if(c)c.textContent=histChip();if(b)b.innerHTML=histBar();if(h)h.innerHTML=histHtml()};
 function vTrx0(){
-  const tot=S.trx.filter(t=>t.d<=cut&&inReal(t)).reduce((s,t)=>s+t.a,0);
+  const tot=0;
   return `<div class="card"><h2>✍️ Tambah transaksi realisasi</h2>${picker('add')}<div class="f">
   <label>Tanggal<input type="date" id="td" value="${cut}"></label>
   <label>Keterangan<input id="tn" placeholder="Uraian transaksi"></label>
@@ -278,7 +286,7 @@ function vTrx0(){
   ${isSA()?'<label class="ck"><span><input type="checkbox" id="tb" checked> Kirim ke bendahara</span></label>':''}
   <button class="btn p" onclick="A.add()">💾 Simpan</button></div>
   <p class="mu" style="margin:8px 0 0;font-size:12.5px">${isSA()?'Jika “Kirim ke bendahara” tidak dicentang, transaksi langsung sah tanpa memotong saldo metode bayar (khusus superadmin, untuk data lama).':'Transaksi menunggu persetujuan bendahara.'} Alurnya: persetujuan bendahara → No. SPBY diisi Catat SPBY (masuk realisasi) → No. Kuitansi, DRPP, SPP → disahkan.</p></div>
-  <div class="card"><h2>🧾 Riwayat transaksi <span class="chip">total s.d. ${cut}: ${rp(tot)}</span></h2><div id="hist">${histHtml()}</div></div>`}
+  <div class="card"><h2>🧾 Riwayat transaksi <span class="chip" id="histTot">${histChip()}</span></h2><div id="histBar">${histBar()}</div><div id="hist">${histHtml()}</div></div>`}
 // Jenis belanja = 2 angka depan akun (segmen terakhir kode item): 51, 52, 53.
 const jenisBel=k=>String(k||'').split('.').pop().slice(0,2);
 function belHtml(l){
@@ -287,8 +295,8 @@ function belHtml(l){
   return `<span class="mgb">${Object.keys(m).map(j=>`<span>Belanja ${j}<b>${rp(m[j])}</b></span>`).join('')}${lain?`<span>Lainnya<b>${rp(lain)}</b></span>`:''}</span>`}
 function histHtml(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),G=new Map();
-  [...S.trx].sort((a,b)=>b.d.localeCompare(a.d)).forEach(t=>{const ym=t.d.slice(0,7);if(!G.has(ym))G.set(ym,[]);G.get(ym).push(t)});
-  if(!G.size)return '<p class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</p>';
+  [...histRows()].sort((a,b)=>b.d.localeCompare(a.d)).forEach(t=>{const ym=t.d.slice(0,7);if(!G.has(ym))G.set(ym,[]);G.get(ym).push(t)});
+  if(!G.size)return hfs||hfj?'<p class="mu">Tidak ada transaksi untuk filter ini.</p>':'<p class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</p>';
   return [...G].map(([ym,l])=>{
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(inReal).reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
     return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span>${belHtml(l)}</button>`+
