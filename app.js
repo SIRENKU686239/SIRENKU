@@ -726,20 +726,23 @@ function matchItem(text,IT){
 // Lampiran SPP (COA 16 segmen SAKTI): baris "akun.program.RO" lalu baris "No Ro.Komp.Subkomp.Item-Uraian Nilai"
 function parseSpp(lines,fd){
   const L=S.items,IT=new Set(L.map(i=>i.k));
-  let ak='',pg='',ro='',dd=null,no='',mx=0;const out=[];
+  let un='',ak='',pg='',ro='',dd=null,no='',mx=0;const out=[];
   const val=x=>parseFloat(x.replace(/\./g,'').replace(',','.'));
   for(const l of lines){
     const f=l.map(c=>c.t).join(' ').replace(/\s+/g,' ').trim();let m;
     if(!dd&&(m=f.match(/Tanggal\s*:\s*(.+)/i))){const x=findDate(m[1]);if(x)dd=x.d}
     if(!no&&(m=f.match(/Nomor\s*SPP\s*:\s*(\S+)/i)))no=m[1];
-    if(m=f.match(/\d{6}\.\d{3}\.(\d{6})\.(\d{3})(\d{2})([A-Z]{2})\.(\d{4})([A-Z]{3})\./)){ak=m[1];pg=m[2]+'.'+m[3]+'.'+m[4];ro=m[5]+'.'+m[6];continue}
+    if(m=f.match(/(\d{6})\.\d{3}\.(\d{6})\.(\d{3})(\d{2})([A-Z]{2})\.(\d{4})([A-Z]{3})\./)){un=m[1];ak=m[2];pg=m[3]+'.'+m[4]+'.'+m[5];ro=m[6]+'.'+m[7];continue}
     if(m=f.match(/^Jumlah\s+(\d{1,3}(?:\.\d{3})*,\d{2})$/i)){mx=Math.max(mx,val(m[1]));continue}
     if(!ak)continue;
     if(m=f.match(/^\d+\s+(\d{3})\.(\d{3})\.([0-9A-Z]{2})\.\d{6}\s*-\s*(.+?)\s+(\d{1,3}(?:\.\d{3})*,\d{2})$/)){
       const sub=m[3].replace(/^0+/,'')||m[3];
-      let k=[pg,ro,m[1]+'.'+m[2],sub,ak].join('.');
-      if(!IT.has(k)){const c=L.filter(i=>i.k.startsWith(pg+'.'+ro+'.')&&i.k.endsWith('.'+ak)&&i.k.split('.').slice(-2)[0]===sub);
-        if(c.length===1)k=c[0].k}
+      const core=[pg,ro,m[1]+'.'+m[2],sub,ak].join('.');
+      // Kode item di aplikasi bisa diawali kode unit (mis. 686239.115.01...), bisa tidak. Cocokkan dengan keduanya.
+      const hit=c=>c.length===1?c[0].k:(c.length>1&&un?(c.filter(i=>i.k.startsWith(un+'.')).length===1?c.filter(i=>i.k.startsWith(un+'.'))[0].k:''):'');
+      let k=IT.has(un+'.'+core)?un+'.'+core:IT.has(core)?core:hit(L.filter(i=>i.k.endsWith('.'+core)));
+      if(!k){const c=L.filter(i=>(i.k.startsWith(pg+'.'+ro+'.')||i.k.includes('.'+pg+'.'+ro+'.'))&&i.k.endsWith('.'+ak)&&i.k.split('.').slice(-2)[0]===sub);k=hit(c)}
+      if(!k)k=core;
       out.push({on:false,d:dd||fd,k,n:m[4].trim()+(no?' — SPP '+no:''),a:Math.round(val(m[5])),nd:!dd})}}
   if(!out.length)return null;
   const ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));
