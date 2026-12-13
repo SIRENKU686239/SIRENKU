@@ -203,6 +203,22 @@ const rinc=t=>{const i=S.items.find(x=>x.k===t.k);if(!i||!hasD(i))return t.ru||'
 const rincHtml=t=>{const i=S.items.find(x=>x.k===t.k),r=rinc(t);return r?`<br><span style="font-size:12.5px">↳ ${esc(r)}</span>`:(i&&hasD(i)?'<br><span class="wr" style="font-size:12px">⚠ rincian belanja belum dipilih</span>':'')};
 const needR=(k,rk)=>{const i=S.items.find(x=>x.k===k);return !!i&&hasD(i)&&!dkeys(i).includes(rk)};
 
+// ---- Deteksi otomatis rincian belanja (untuk impor COA & perbaikan transaksi lama) ----
+// Urutan: (1) akun hanya punya satu rincian; (2) uraian transaksi paling mirip dengan uraian rincian (unik & jelas unggul); (3) jumlah sama persis dengan satu rincian.
+const nTok=x=>String(x||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').split(' ').filter(w=>w.length>1&&!['dan','yang','untuk','dari','pada','spp','dengan'].includes(w));
+const tokEq=(a,b)=>a===b||(Math.min(a.length,b.length)>=4&&(a.startsWith(b)||b.startsWith(a)));
+function dice(A,B){if(!A.length||!B.length)return 0;const u=new Set();let m=0;A.forEach(a=>{const j=B.findIndex((b,x)=>!u.has(x)&&tokEq(a,b));if(j>=0){u.add(j);m++}});return 2*m/(A.length+B.length)}
+function autoRinc(k,n,a){
+  const i=S.items.find(x=>x.k===k);if(!i||!hasD(i))return null;
+  const K=dkeys(i),pick=j=>({rk:K[j],ru:dlabel(i.d[j])});
+  if(K.length===1)return pick(0);
+  const T=nTok(String(n||'').replace(/\s+[—–-]\s+SPP\b.*$/i,''));
+  const sc=i.d.map((x,j)=>({j,s:dice(T,nTok(dlabel(x)))})).sort((p,q)=>q.s-p.s);
+  if(sc[0].s>=.5&&sc[0].s-(sc[1]?sc[1].s:0)>=.15)return pick(sc[0].j);
+  const am=i.d.map((x,j)=>j).filter(j=>i.d[j].a===a);
+  if(am.length===1)return pick(am[0]);
+  return null}
+
 const PU={},AF={k:'',rk:'',ru:''},RS={k:'',rk:'',ru:''};
 const pkObj=c=>({pf:PF,add:AF,ed:ed,rs:RS}[c]);
 const pku=c=>PU[c]||(PU[c]={sk:'',q:''});
@@ -296,7 +312,16 @@ const histBar=()=>`<div class="f" style="margin:4px 0 12px"><label>Satker<select
   <label>Uraian transaksi<input type="search" id="hfq" value="${esc(hfq)}" placeholder="mis. tunj. fungsional, ATK, perjalanan dinas" autocomplete="off" oninput="A.hf('j',this.value)"></label>
   <label>Tahun<select onchange="A.hf('y',this.value)"><option value="">Semua tahun</option>${[...new Set([...S.trx.map(t=>t.d.slice(0,4)),...(hfy?[hfy]:[])])].sort().reverse().map(y=>`<option ${hfy===y?'selected':''}>${y}</option>`).join('')}</select></label>
   <label>Bulan<select onchange="A.hf('m',this.value)"><option value="">Semua bulan</option>${BLN_FLT.map((n,i)=>{const v=String(i+1).padStart(2,'0');return `<option value="${v}" ${hfm===v?'selected':''}>${n}</option>`}).join('')}</select></label>
-  <button class="btn" id="hfReset" ${hfs||hfq||hfy||hfm?'':'hidden'} onclick="A.hf('r','')">✖ Reset filter</button></div>`;
+  <button class="btn" id="hfReset" ${hfs||hfq||hfy||hfm?'':'hidden'} onclick="A.hf('r','')">✖ Reset filter</button>
+  ${isSA()?'<button class="btn" onclick="A.autoR()" title="Isi rincian belanja otomatis untuk transaksi (sesuai filter) yang belum punya rincian">🔍 Deteksi rincian otomatis</button>':''}</div>`;
+A.autoR=async()=>{
+  const c=histRows().filter(t=>needR(t.k,t.rk)&&stOf(t)!=='spby').map(t=>({t,x:autoRinc(t.k,t.n,t.a)})).filter(o=>o.x);
+  const tot=histRows().filter(t=>needR(t.k,t.rk)).length;
+  if(!c.length)return alert(tot?'Tidak ada yang bisa dideteksi otomatis (uraian/jumlah belum cukup jelas). Pilih manual lewat ⚙️ Koreksi.':'Semua transaksi (sesuai filter) sudah punya rincian belanja.');
+  if(!confirm('Isi rincian belanja otomatis untuk '+c.length+' dari '+tot+' transaksi yang belum punya rincian (sesuai filter yang aktif)?\nSisanya tetap harus dipilih manual.'))return;
+  const r=await Promise.allSettled(c.map(o=>updateDoc(doc(db,'trx',o.t.id),{rk:o.x.rk,ru:o.x.ru})));
+  const ok=r.filter(x=>x.status==='fulfilled').length;
+  alert(ok+' transaksi terisi rinciannya.'+(ok<c.length?'\n'+(c.length-ok)+' gagal disimpan (mungkin tidak ada izin).':'')+(tot-ok?'\n'+(tot-ok)+' transaksi masih perlu dipilih manual.':''))};
 A.hf=(f,v)=>{if(f==='s')hfs=v;else if(f==='j')hfq=v;else if(f==='y')hfy=v;else if(f==='m')hfm=v;else{hfs='';hfq='';hfy='';hfm=''}const c=$('histTot'),b=$('histBar'),h=$('hist');if(c)c.textContent=histChip();
   if(f==='j'){const r=$('hfReset');if(r)r.hidden=!(hfs||hfq||hfy||hfm)}else if(b)b.innerHTML=histBar(); // saat mengetik, bar tidak digambar ulang agar kursor tidak hilang
   if(h)h.innerHTML=histHtml()};
@@ -760,27 +785,38 @@ function bindT(){const f=$('tfi');if(!f)return;
       if(!rows.length){
         const smp=L.slice(0,6).map(l=>l.map(c=>c.t).join(' | ').slice(0,110)).join('\n');
         throw new Error('Tidak ada baris transaksi yang terbaca.'+(L.length?'\n\nBaris teks terbaca: '+L.length+'. Contoh 6 baris pertama:\n'+smp+'\n\nKirim contoh ini agar format PDF bisa disesuaikan.':'\n\nPDF tidak berisi teks (kemungkinan hasil scan).'))}
+      rows.forEach(r=>{const x=r.k&&autoRinc(r.k,r.n,r.a);r.rk=x?x.rk:'';r.ru=x?x.ru:''});
       tp={name:file.name,rows,total:sp?sp.total:0}}catch(x){tp=null;alert(x.message)}draw()};
     r.readAsArrayBuffer(file)}}
 function tstat(r,ik,ds){
   if(!ik.has(r.k))return '<span class="wr">❓ pilih kode item</span>';
+  if(needR(r.k,r.rk))return '<span class="wr">❓ pilih rincian belanja</span>';
   if(ds.has(r.d+'|'+r.k+'|'+r.a))return '<span class="wr">⚠️ mungkin sudah ada</span>';
   return '<span class="ok">✅ siap</span>'}
+function trCell(r,i){const it=S.items.find(x=>x.k===r.k);
+  if(!it)return '';if(!hasD(it))return '<span class="mu">–</span>';
+  const K=dkeys(it);
+  return `<select style="max-width:260px" onchange="A.trk(${i},this.value)"><option value="">— pilih rincian —</option>${K.map((k,n)=>`<option value="${n}" ${r.rk===k?'selected':''}>${esc(dlabel(it.d[n]))}</option>`).join('')}</select>`}
+A.trk=(i,v)=>{const r=tp.rows[i],it=S.items.find(x=>x.k===r.k);if(!it)return;
+  if(v===''){r.rk='';r.ru=''}else{const n=+v;r.rk=dkeys(it)[n];r.ru=dlabel(it.d[n])}tsum()};
 function tsum(){if(!tp)return;
   const ik=new Set(S.items.map(i=>i.k)),ds=new Set(S.trx.map(t=>t.d+'|'+t.k+'|'+t.a));let n=0,s=0,u=0;
+  let nr=0;
   tp.rows.forEach((r,i)=>{const e=$('ts'+i);if(e)e.innerHTML=tstat(r,ik,ds)+(r.nd?' <span class="mu">(tanggal cadangan)</span>':'');
-    if(r.on&&ik.has(r.k)){n++;s+=r.a}if(!ik.has(r.k))u++});
-  const el=$('tsum');if(el)el.innerHTML=`${tp.rows.length} baris terbaca — <b class="ok">${n} dipilih (${rp(s)})</b>${u?`, <b class="wr">${u} belum ada kode item</b>`:''}.`+(tp.total?(()=>{const t=tp.rows.reduce((x,r)=>x+r.a,0);return t===tp.total?` <span class="ok">✓ total sesuai PDF (${rp(tp.total)})</span>`:` <span class="er">⚠ total baris ${rp(t)} ≠ total PDF ${rp(tp.total)}</span>`})():'')}
+    const c=$('tr'+i);if(c&&!c.contains(document.activeElement))c.innerHTML=trCell(r,i);
+    if(r.on&&ik.has(r.k)){n++;s+=r.a;if(needR(r.k,r.rk))nr++}if(!ik.has(r.k))u++});
+  const el=$('tsum');if(el)el.innerHTML=`${tp.rows.length} baris terbaca — <b class="ok">${n} dipilih (${rp(s)})</b>${u?`, <b class="wr">${u} belum ada kode item</b>`:''}${nr?`, <b class="wr">${nr} belum dipilih rincian belanjanya</b>`:''}.`+(tp.total?(()=>{const t=tp.rows.reduce((x,r)=>x+r.a,0);return t===tp.total?` <span class="ok">✓ total sesuai PDF (${rp(tp.total)})</span>`:` <span class="er">⚠ total baris ${rp(t)} ≠ total PDF ${rp(tp.total)}</span>`})():'')}
 function tpView(){
   let h=`<div class="card"><h2>📄 Impor transaksi dari PDF</h2><p class="mu">Tiap baris transaksi di PDF perlu memuat tanggal, kode item (lengkap atau sebagian, mis. 994.001.A.511111), dan jumlah. Baris yang kodenya belum cocok bisa dipilih sendiri di pratinjau. PDF harus berisi teks (bukan hasil scan).</p>
   <div class="f"><label>Tanggal cadangan (bila tak terbaca)<input type="date" id="tfd" value="${cut}"></label><label>Berkas PDF<input type="file" id="tfi" accept=".pdf"></label></div></div>`;
   if(tp){
-    h+=`<div class="card"><h2>👀 Pratinjau: ${esc(tp.name)}</h2><p id="tsum"></p><div class="sc"><table class="tt"><tr><th><input type="checkbox" title="Pilih semua" onchange="A.tall(this.checked)"></th><th>Tanggal</th><th>Kode item</th><th>Keterangan</th><th class="r">Jumlah</th><th>Status</th></tr>`+
-    tp.rows.map((r,i)=>`<tr><td><input type="checkbox" id="tc${i}" ${r.on?'checked':''} onchange="A.tset(${i},'on',this.checked)"></td><td><input type="date" value="${r.d}" onchange="A.tset(${i},'d',this.value)"></td><td><input list="tdl" value="${esc(r.k)}" placeholder="pilih / ketik kode" onchange="A.tset(${i},'k',this.value.trim())"></td><td><input value="${esc(r.n)}" onchange="A.tset(${i},'n',this.value)"></td><td class="r">${rp(r.a)}</td><td id="ts${i}"></td></tr>`).join('')+
+    h+=`<div class="card"><h2>👀 Pratinjau: ${esc(tp.name)}</h2><p id="tsum"></p><div class="sc"><table class="tt"><tr><th><input type="checkbox" title="Pilih semua" onchange="A.tall(this.checked)"></th><th>Tanggal</th><th>Kode item</th><th>Keterangan</th><th>Rincian belanja</th><th class="r">Jumlah</th><th>Status</th></tr>`+
+    tp.rows.map((r,i)=>`<tr><td><input type="checkbox" id="tc${i}" ${r.on?'checked':''} onchange="A.tset(${i},'on',this.checked)"></td><td><input type="date" value="${r.d}" onchange="A.tset(${i},'d',this.value)"></td><td><input list="tdl" value="${esc(r.k)}" placeholder="pilih / ketik kode" onchange="A.tset(${i},'k',this.value.trim())"></td><td><input value="${esc(r.n)}" onchange="A.tset(${i},'n',this.value)"></td><td id="tr${i}">${trCell(r,i)}</td><td class="r">${rp(r.a)}</td><td id="ts${i}"></td></tr>`).join('')+
     `</table></div><datalist id="tdl">${S.items.map(i=>`<option value="${esc(i.k)}">${esc(i.u).slice(0,70)}</option>`).join('')}</datalist><br><button class="btn p" onclick="A.tapply()">✅ Simpan transaksi terpilih</button> <button class="btn" onclick="A.tcancel()">Batal</button></div>`;
     setTimeout(tsum)}
   return h}
 A.tset=(i,f,v)=>{const r=tp.rows[i];r[f]=v;if(f==='d')r.nd=false;
+  if(f==='k'){const x=autoRinc(v,r.n,r.a);r.rk=x?x.rk:'';r.ru=x?x.ru:''}
   if(f==='k'&&S.items.some(x=>x.k===v)){r.on=true;const c=$('tc'+i);if(c)c.checked=true}tsum()};
 A.tall=v=>{tp.rows.forEach((r,i)=>{r.on=v;const c=$('tc'+i);if(c)c.checked=v});tsum()};
 A.tcancel=()=>{tp=null;draw()};
@@ -789,9 +825,10 @@ A.tapply=async()=>{
   const sel=tp.rows.filter(r=>r.on&&ik.has(r.k)&&r.d&&r.a>0);
   if(!sel.length)return alert('Belum ada baris valid yang dipilih (butuh tanggal, kode item yang dikenal, dan jumlah).');
   const dn=sel.filter(r=>ds.has(r.d+'|'+r.k+'|'+r.a)).length;
-  if(!confirm('Simpan '+sel.length+' transaksi senilai '+rp(sel.reduce((s,r)=>s+r.a,0))+'?'+(dn?'\n⚠ '+dn+' di antaranya mungkin sudah ada.':'')))return;
+  const nr=sel.filter(r=>needR(r.k,r.rk)).length;
+  if(!confirm('Simpan '+sel.length+' transaksi senilai '+rp(sel.reduce((s,r)=>s+r.a,0))+'?'+(nr?'\n⚠ '+nr+' di antaranya belum dipilih rincian belanjanya.':'')+(dn?'\n⚠ '+dn+' di antaranya mungkin sudah ada.':'')))return;
   try{for(let i=0;i<sel.length;i+=400){const b=writeBatch(db);
-      sel.slice(i,i+400).forEach(r=>b.set(doc(collection(db,'trx')),{d:r.d,k:r.k,n:r.n||'',a:r.a,by:user.email,ts:serverTimestamp()}));await b.commit()}
+      sel.slice(i,i+400).forEach(r=>b.set(doc(collection(db,'trx')),{d:r.d,k:r.k,rk:needR(r.k,r.rk)?'':(r.rk||''),ru:needR(r.k,r.rk)?'':(r.ru||''),n:r.n||'',a:r.a,by:user.email,ts:serverTimestamp()}));await b.commit()}
     const mx=sel.reduce((m,r)=>r.d>m?r.d:m,'');if(mx>cut)cut=mx;
     tp=null;draw();alert(sel.length+' transaksi disimpan.')}catch(e){alert('Gagal menyimpan: '+e.message)}};
 
