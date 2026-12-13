@@ -1,6 +1,6 @@
 // Service worker SIRENKU: network-first agar update selalu terbaca, cache hanya sebagai cadangan offline.
-const CACHE = 'sirenku-v31';
-const ASSETS = ['./', 'index.html', 'app.js', 'style.css', 'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'sirenku-v32';
+const ASSETS = ['./', 'index.html', 'app.js', 'alat.js', 'pajak.js', 'style.css', 'firebase-config.js', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).catch(() => {}));

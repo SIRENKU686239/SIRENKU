@@ -1,0 +1,208 @@
+// Menu "Alat Bantu" (akun pengaju): template dokumen siap cetak.
+// Modul ini murni UI: isi formulir -> tombol Cetak membuka jendela A4 berisi dokumen yang sudah terisi (blank bila dikosongkan).
+const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const idr = n => new Intl.NumberFormat('id-ID').format(Math.round(n || 0));
+const tgl = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? (+m[3]) + ' ' + BLN[+m[2] - 1] + ' ' + m[1] : ''; };
+const rentang = (a, b) => a && b && a !== b ? tgl(a) + ' s.d. ' + tgl(b) : tgl(a || b);
+const $ = id => document.getElementById(id);
+
+function terbilang(n) {
+  n = Math.floor(Math.abs(n));
+  const sa = ['', 'satu', 'dua', 'tiga', 'empat', 'lima', 'enam', 'tujuh', 'delapan', 'sembilan', 'sepuluh', 'sebelas'];
+  const t = x => {
+    if (x < 12) return sa[x];
+    if (x < 20) return t(x - 10) + ' belas';
+    if (x < 100) return t(Math.floor(x / 10)) + ' puluh' + (x % 10 ? ' ' + t(x % 10) : '');
+    if (x < 200) return 'seratus' + (x > 100 ? ' ' + t(x - 100) : '');
+    if (x < 1000) return t(Math.floor(x / 100)) + ' ratus' + (x % 100 ? ' ' + t(x % 100) : '');
+    if (x < 2000) return 'seribu' + (x > 1000 ? ' ' + t(x - 1000) : '');
+    if (x < 1e6) return t(Math.floor(x / 1e3)) + ' ribu' + (x % 1e3 ? ' ' + t(x % 1e3) : '');
+    if (x < 1e9) return t(Math.floor(x / 1e6)) + ' juta' + (x % 1e6 ? ' ' + t(x % 1e6) : '');
+    if (x < 1e12) return t(Math.floor(x / 1e9)) + ' miliar' + (x % 1e9 ? ' ' + t(x % 1e9) : '');
+    return t(Math.floor(x / 1e12)) + ' triliun' + (x % 1e12 ? ' ' + t(x % 1e12) : '');
+  };
+  return n === 0 ? 'nol' : t(n);
+}
+const rupiahKata = n => { const s = terbilang(n) + ' rupiah'; return s.charAt(0).toUpperCase() + s.slice(1); };
+
+// Daftar dokumen kelengkapan SPJ per jenis (bawaan umum; tambahan bisa diketik di formulir).
+const JNM = { perj: 'Perjalanan Dinas', hon: 'Honorarium Narasumber', rpt: 'Rapat / Kegiatan', brg: 'Belanja Barang / Jasa' };
+const CHK = {
+  perj: ['Surat Tugas / SK pelaksana perjalanan dinas', 'SPD (Surat Perjalanan Dinas) lengkap: tanda tangan, cap, dan visum tempat tujuan', 'Kuitansi / rincian biaya perjalanan dinas', 'Tiket transportasi, boarding pass, dan bukti pembayaran', 'Bukti penginapan (invoice hotel) atau daftar pengeluaran riil', 'Laporan hasil perjalanan dinas', 'Dokumentasi (foto kegiatan)', 'Surat undangan / pemberitahuan kegiatan (bila ada)'],
+  hon: ['Surat undangan / permintaan narasumber', 'Surat Tugas / SK narasumber', 'Kuitansi honorarium', 'Fotokopi KTP dan NPWP narasumber', 'Daftar hadir kegiatan', 'Materi paparan narasumber', 'Perhitungan PPh Pasal 21', 'Dokumentasi (foto kegiatan)'],
+  rpt: ['Nota dinas / surat undangan kegiatan', 'KAK / rencana kegiatan', 'Daftar hadir peserta', 'Notulen / laporan kegiatan', 'Kuitansi, nota / faktur (konsumsi, sewa, dll.)', 'Daftar registrasi / daftar kamar hotel (bila menginap)', 'Perhitungan pajak (PPN / PPh)', 'Dokumentasi (foto kegiatan)'],
+  brg: ['Surat pesanan / SPK / kontrak (sesuai nilai)', 'Kuitansi bermeterai', 'Faktur / nota / invoice', 'Berita acara serah terima / pemeriksaan barang', 'Faktur pajak / NPWP rekanan', 'Perhitungan pajak (PPN / PPh)', 'Dokumentasi barang / pekerjaan']
+};
+
+const ST = {
+  doc: '',
+  chk: { jenis: 'perj', kegiatan: '', satker: '', tgl: '', nilai: '', pengaju: '', tambahan: '' },
+  perj: {
+    no: '', ta: String(new Date().getFullYear()), akun: '', dari: '', nama: '', nip: '', jab: '', maksud: '', asal: '', tujuan: '', brkt: '', kmb: '', kota: '', tglk: '',
+    ppk: '', ppkNip: '', bend: '', bendNip: '',
+    rows: [{ u: 'Uang harian', q: '', s: 'hari', h: '' }, { u: 'Penginapan', q: '', s: 'malam', h: '' }, { u: 'Transportasi (tiket pergi-pulang)', q: '1', s: 'paket', h: '' }]
+  },
+  hon: { no: '', ta: String(new Date().getFullYear()), akun: '', dari: '', nama: '', id: '', jab: '', st: 'pri', cum: '', kegiatan: '', materi: '', tglg: '', tempat: '', jp: '1', tarif: '', kota: '', tglk: '', ppk: '', ppkNip: '', bend: '', bendNip: '' },
+  rpt: { jenis: 'hadir', kegiatan: '', tgl: '', waktu: '', tempat: '', hotel: '', n: '25', pj: '', pjNip: '', pjJab: '' }
+};
+
+const CSS = `@page{size:A4 ORI;margin:14mm}*{box-sizing:border-box}body{font:11pt/1.4 "Times New Roman",Times,serif;color:#000;margin:0}h1,h2,h3{margin:0}.c{text-align:center}.r{text-align:right}
+table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:4px 6px;vertical-align:top}.nb td,.nb th{border:0;padding:2px 4px}.nb td:first-child{white-space:nowrap}
+.bl{display:inline-block;min-width:140px;border-bottom:1px dotted #000}.ttd{display:flex;justify-content:space-between;gap:10px;margin-top:18px;text-align:center;page-break-inside:avoid}.ttd>div{flex:1}
+.sp{height:62px;display:flex;align-items:center;justify-content:center}.mt{display:inline-block;border:1px dashed #000;padding:6px 10px;font-size:9pt}.bx{display:inline-block;width:11px;height:11px;border:1px solid #000;vertical-align:-1px}
+.pb{page-break-before:always}.kop{border-bottom:3px double #000;padding-bottom:6px;margin-bottom:10px}small{font-size:9pt}`;
+
+function cetak(judul, isi, land) {
+  const w = window.open('', '_blank');
+  if (!w) { alert('Jendela cetak diblokir peramban. Izinkan pop-up untuk situs ini, lalu coba lagi.'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${esc(judul)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${CSS.replace('ORI', land ? 'landscape' : 'portrait')}</style></head><body>${isi}<script>onload=function(){setTimeout(function(){print()},400)}<\/script></body></html>`);
+  w.document.close();
+}
+
+const bl = (x, w) => x ? esc(x) : `<span class="bl" style="min-width:${w || 140}px">&nbsp;</span>`;
+const ttdBlok = (list, kota, tglk) => `<div style="text-align:right;margin-top:14px">${bl(kota, 90)}, ${tglk ? esc(tgl(tglk)) : '<span class="bl" style="min-width:110px">&nbsp;</span>'}</div><div class="ttd">${list.map(([peran, nama, nip, extra]) => `<div>${peran}<div class="sp">${extra || ''}</div><b><u>${nama ? esc(nama) : '&nbsp;'.repeat(26)}</u></b><br>NIP. ${nip ? esc(nip) : '..............................'}</div>`).join('')}</div>`;
+const infoRow = (k, v) => `<tr><td>${k}</td><td>:</td><td>${v}</td></tr>`;
+
+// ---------- 1. Check list verifikasi ----------
+function cetakChk() {
+  const c = ST.chk, items = [...CHK[c.jenis], ...c.tambahan.split('\n').map(x => x.trim()).filter(Boolean)];
+  const rows = items.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x)}</td><td class="c"><span class="bx"></span></td><td class="c"><span class="bx"></span></td><td>&nbsp;</td></tr>`).join('');
+  cetak('Check list verifikasi', `<h3 class="c">LEMBAR CHECK LIST VERIFIKASI</h3><div class="c" style="margin-bottom:10px">Kelengkapan Dokumen Pertanggungjawaban (SPJ) — ${esc(JNM[c.jenis])}</div>
+  <table class="nb" style="margin-bottom:8px">${infoRow('Kegiatan / Keperluan', bl(c.kegiatan, 300))}${infoRow('Satuan Kerja', bl(c.satker, 300))}${infoRow('Tanggal Pengajuan', c.tgl ? esc(tgl(c.tgl)) : bl('', 200))}${infoRow('Nilai (tanpa pajak)', c.nilai ? 'Rp ' + idr(+c.nilai) : bl('', 200))}</table>
+  <table><tr><th style="width:30px">No</th><th>Dokumen</th><th style="width:48px">Ada</th><th style="width:60px">Tidak Ada</th><th style="width:28%">Keterangan</th></tr>${rows}</table>
+  <p style="margin:12px 0 4px"><b>Hasil verifikasi:</b></p><p style="margin:0"><span class="bx"></span> Lengkap, dapat diproses &nbsp;&nbsp;&nbsp; <span class="bx"></span> Belum lengkap, dikembalikan untuk dilengkapi</p>
+  <p style="margin:8px 0 0">Catatan: ..........................................................................................................................</p><p style="margin:6px 0 0">........................................................................................................................................</p>
+  <div class="ttd" style="margin-top:22px"><div>Pengaju,<div class="sp"></div><b><u>${c.pengaju ? esc(c.pengaju) : '&nbsp;'.repeat(26)}</u></b></div><div>Verifikator / Bendahara,<div class="sp"></div><b><u>${'&nbsp;'.repeat(26)}</u></b><br>NIP. ..............................</div></div>`);
+}
+
+// ---------- 2. Kuitansi perjalanan dinas ----------
+const perjRows = () => ST.perj.rows.filter(r => r.u || +r.q || +r.h);
+const perjTot = () => ST.perj.rows.reduce((s, r) => s + (+r.q || 0) * (+r.h || 0), 0);
+function cetakPerj() {
+  const p = ST.perj, rows = perjRows(), tot = perjTot(), per = rentang(p.brkt, p.kmb);
+  const untuk = `Biaya perjalanan dinas a.n. ${p.nama || '.....................'}${p.jab ? ' (' + p.jab + ')' : ''}${p.asal || p.tujuan ? ' dari ' + (p.asal || '...........') + ' ke ' + (p.tujuan || '...........') : ''}${per ? ' pada ' + per : ''}${p.maksud ? ' dalam rangka ' + p.maksud : ''}.`;
+  const meterai = tot > 5000000 ? '<span class="mt">Meterai<br>Rp10.000</span>' : '';
+  const rinci = rows.map((r, i) => `<tr><td class="c">${i + 1}</td><td>${esc(r.u)}</td><td class="r">${r.q ? esc(r.q) + ' ' + esc(r.s || '') : ''}</td><td class="r">${r.h ? idr(+r.h) : ''}</td><td class="r">${(+r.q || 0) * (+r.h || 0) ? idr((+r.q || 0) * (+r.h || 0)) : ''}</td></tr>`).join('') ||
+    Array.from({ length: 5 }, (_, i) => `<tr style="height:8mm"><td class="c">${i + 1}</td><td></td><td></td><td></td><td></td></tr>`).join('');
+  cetak('Kuitansi perjalanan dinas', `<h2 class="c">KUITANSI / BUKTI PEMBAYARAN</h2><div class="c" style="margin-bottom:12px">Tahun Anggaran ${esc(p.ta)}${p.no ? ' &nbsp;·&nbsp; Nomor: ' + esc(p.no) : ''}</div>
+  <table class="nb">${infoRow('Sudah terima dari', bl(p.dari || 'Bendahara Pengeluaran', 300))}${infoRow('Uang sejumlah', '<b>Rp ' + idr(tot) + '</b>')}${infoRow('Terbilang', '<i>' + (tot ? rupiahKata(tot) : bl('', 300)) + '</i>')}${infoRow('Untuk pembayaran', esc(untuk))}${infoRow('Mata anggaran', bl(p.akun, 300))}</table>
+  ${ttdBlok([['Setuju dibayar,<br>Pejabat Pembuat Komitmen', p.ppk, p.ppkNip], ['Lunas dibayar,<br>Bendahara Pengeluaran', p.bend, p.bendNip], ['Penerima,', p.nama, p.nip, meterai]], p.kota, p.tglk)}
+  <div class="pb"><h3 class="c">RINCIAN BIAYA PERJALANAN DINAS</h3><div style="margin:10px 0"><table class="nb">${infoRow('Nama / NIP', esc(p.nama) + (p.nip ? ' / ' + esc(p.nip) : ''))}${infoRow('Maksud perjalanan', bl(p.maksud, 300))}${infoRow('Tujuan', bl((p.asal ? p.asal + ' → ' : '') + p.tujuan, 300))}${infoRow('Tanggal', per ? esc(per) : bl('', 200))}</table></div>
+  <table><tr><th style="width:30px">No</th><th>Uraian</th><th>Volume</th><th>Tarif (Rp)</th><th>Jumlah (Rp)</th></tr>${rinci}<tr><th colspan="4" class="r">TOTAL</th><th class="r">${idr(tot)}</th></tr></table>
+  <p><i>Terbilang: ${tot ? rupiahKata(tot) : '..............................................'}</i></p>
+  ${ttdBlok([['Mengetahui,<br>Pejabat Pembuat Komitmen', p.ppk, p.ppkNip], ['Penerima,', p.nama, p.nip]], p.kota, p.tglk)}</div>`);
+}
+
+// ---------- 3. Kuitansi honor narasumber ----------
+let hitungFn = null;
+function honCalc() {
+  const h = ST.hon, bruto = Math.round((+h.jp || 0) * (+h.tarif || 0));
+  let pph = 0, ket = 'PPh Pasal 21';
+  if (bruto > 0 && hitungFn) {
+    if (h.st === 'pri') { pph = hitungFn('pri', { v: bruto, cum: +h.cum || 0 }).pph || 0; ket = 'PPh Pasal 21 (tarif Pasal 17 x 50% bruto)'; }
+    else { pph = hitungFn('honor', { v: bruto, gol: h.st }).pph || 0; ket = 'PPh Pasal 21 (' + ({ '12': 0, '3': 5, '4': 15 }[h.st]) + '% x bruto)'; }
+  }
+  return { bruto, pph, net: bruto - pph, ket };
+}
+function cetakHon() {
+  const h = ST.hon, c = honCalc();
+  const untuk = `Honorarium narasumber${h.materi ? ' materi “' + h.materi + '”' : ''}${h.kegiatan ? ' pada kegiatan ' + h.kegiatan : ''}${h.tglg || h.tempat ? ' (' + [tgl(h.tglg), h.tempat].filter(Boolean).join(', ') + ')' : ''}.`;
+  const meterai = c.bruto > 5000000 ? '<span class="mt">Meterai<br>Rp10.000</span>' : '';
+  cetak('Kuitansi honor narasumber', `<h2 class="c">KUITANSI HONORARIUM NARASUMBER</h2><div class="c" style="margin-bottom:12px">Tahun Anggaran ${esc(h.ta)}${h.no ? ' &nbsp;·&nbsp; Nomor: ' + esc(h.no) : ''}</div>
+  <table class="nb">${infoRow('Sudah terima dari', bl(h.dari || 'Bendahara Pengeluaran', 300))}${infoRow('Nama narasumber', bl(h.nama, 300))}${infoRow('NIP / NIK / NPWP', bl(h.id, 300))}${infoRow('Jabatan / Instansi', bl(h.jab, 300))}${infoRow('Untuk pembayaran', esc(untuk))}${infoRow('Mata anggaran', bl(h.akun, 300))}</table>
+  <table style="margin-top:12px"><tr><th>Uraian</th><th style="width:34%">Jumlah (Rp)</th></tr>
+  <tr><td>Honorarium bruto${h.jp && h.tarif ? ' (' + esc(h.jp) + ' JP x Rp ' + idr(+h.tarif) + ')' : ''}</td><td class="r">${c.bruto ? idr(c.bruto) : ''}</td></tr>
+  <tr><td>Dipotong ${esc(c.ket)}</td><td class="r">${c.bruto ? idr(c.pph) : ''}</td></tr>
+  <tr><th class="r">Diterima bersih</th><th class="r">${c.bruto ? idr(c.net) : ''}</th></tr></table>
+  <p><b>Terbilang (bruto):</b> <i>${c.bruto ? rupiahKata(c.bruto) : '..............................................'}</i><br><b>Terbilang (diterima):</b> <i>${c.bruto ? rupiahKata(c.net) : '..............................................'}</i></p>
+  ${ttdBlok([['Setuju dibayar,<br>Pejabat Pembuat Komitmen', h.ppk, h.ppkNip], ['Lunas dibayar,<br>Bendahara Pengeluaran', h.bend, h.bendNip], ['Penerima,', h.nama, '', meterai]], h.kota, h.tglk)}`);
+}
+
+// ---------- 4. Daftar rapat / kegiatan ----------
+let absenCfg = [];
+function cetakRpt() {
+  const r = ST.rpt, n = Math.min(100, Math.max(1, Math.round(+r.n) || 25)), jud = { hadir: 'DAFTAR HADIR', reg: 'DAFTAR REGISTRASI PESERTA', kmr: 'DAFTAR PEMBAGIAN KAMAR HOTEL' }[r.jenis];
+  const absen = (absenCfg.find(x => /^https?:\/\//i.test(x.url)) || {}).url;
+  const kols = { hadir: [['Nama', 28], ['NIP / NIK', 16], ['Jabatan / Instansi', 22], ['Tanda Tangan', 22]], reg: [['Nama Lengkap', 22], ['Instansi / Asal', 18], ['Jabatan', 12], ['No. HP / WA', 12], ['Email', 14], ['Tanda Tangan', 14]], kmr: [['Nama Peserta', 22], ['L/P', 5], ['Instansi', 16], ['Tipe Kamar', 10], ['No. Kamar', 8], ['Check-in', 9], ['Check-out', 9], ['Tanda Tangan', 16]] }[r.jenis];
+  const tr = Array.from({ length: n }, (_, i) => `<tr style="height:9.5mm"><td class="c">${i + 1}</td>${kols.map(() => '<td></td>').join('')}</tr>`).join('');
+  cetak(jud, `<h3 class="c">${jud}</h3><div class="c" style="margin-bottom:8px;font-weight:bold">${bl(r.kegiatan, 320)}</div>
+  <table class="nb" style="margin-bottom:8px">${infoRow('Hari / Tanggal', r.tgl ? esc(tgl(r.tgl)) : bl('', 200))}${r.waktu || r.jenis !== 'kmr' ? infoRow('Waktu', bl(r.waktu, 200)) : ''}${infoRow('Tempat', bl(r.tempat, 300))}${r.jenis === 'kmr' ? infoRow('Hotel', bl(r.hotel, 300)) : ''}${absen && r.jenis !== 'kmr' ? infoRow('Absen online', `<small>${esc(absen)}</small>`) : ''}</table>
+  <table><tr><th style="width:28px">No</th>${kols.map(([k, w]) => `<th style="width:${w}%">${k}</th>`).join('')}</tr>${tr}</table>
+  <div class="ttd" style="justify-content:flex-end"><div style="max-width:260px">${esc(r.pjJab || 'Penanggung Jawab Kegiatan')},<div class="sp"></div><b><u>${r.pj ? esc(r.pj) : '&nbsp;'.repeat(26)}</u></b><br>NIP. ${r.pjNip ? esc(r.pjNip) : '..............................'}</div></div>`, r.jenis === 'kmr');
+}
+
+// ---------- tampilan ----------
+const DOCS = [['chk', '✅', 'Lembar Check list Verifikasi', 'Kelengkapan dokumen SPJ'], ['perj', '✈️', 'Kuitansi Perjalanan Dinas', 'Kuitansi + rincian biaya'], ['hon', '🎤', 'Kuitansi Honor Narasumber', 'PPh 21 dihitung otomatis'], ['rpt', '📋', 'Daftar Rapat / Kegiatan', 'Daftar hadir, registrasi, kamar hotel'], ['absen', '🔗', 'Link Absen Online', 'Tautan absensi kegiatan']];
+const inp = (g, k, l, o = {}) => `<label style="${o.full ? 'grid-column:1/-1' : ''}">${l}<input type="${o.t || 'text'}" ${o.t === 'number' ? 'min="0" inputmode="numeric"' : ''} value="${esc(ST[g][k])}" placeholder="${esc(o.ph || '')}" oninput="A.abs('${g}','${k}',this.value)"></label>`;
+const sel = (g, k, l, opts) => `<label>${l}<select onchange="A.abss('${g}','${k}',this.value)">${opts.map(([v, t]) => `<option value="${v}" ${ST[g][k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const btnCetak = '<div style="margin-top:12px"><button class="btn p" onclick="A.abprint()">🖨️ Cetak / simpan PDF</button> <span class="mu" style="font-size:12.5px">Kolom yang dikosongkan akan dicetak sebagai garis isian.</span></div>';
+
+function pgChk() {
+  return `<div class="abf">${sel('chk', 'jenis', 'Jenis dokumen', Object.entries(JNM))}${inp('chk', 'kegiatan', 'Kegiatan / keperluan')}${inp('chk', 'satker', 'Satuan kerja')}${inp('chk', 'tgl', 'Tanggal pengajuan', { t: 'date' })}${inp('chk', 'nilai', 'Nilai tanpa pajak (Rp)', { t: 'number' })}${inp('chk', 'pengaju', 'Nama pengaju')}
+  <label style="grid-column:1/-1">Dokumen tambahan (satu per baris, opsional)<textarea rows="3" oninput="A.abs('chk','tambahan',this.value)">${esc(ST.chk.tambahan)}</textarea></label></div>${btnCetak}`;
+}
+function pgPerj() {
+  const p = ST.perj;
+  return `<div class="abf"><h3>Kuitansi</h3>${inp('perj', 'no', 'Nomor kuitansi')}${inp('perj', 'ta', 'Tahun anggaran')}${inp('perj', 'akun', 'Mata anggaran / kode akun')}${inp('perj', 'dari', 'Sudah terima dari', { ph: 'Bendahara Pengeluaran' })}
+  <h3>Pelaksana &amp; perjalanan</h3>${inp('perj', 'nama', 'Nama pelaksana')}${inp('perj', 'nip', 'NIP')}${inp('perj', 'jab', 'Jabatan / golongan')}${inp('perj', 'maksud', 'Maksud perjalanan', { full: true })}${inp('perj', 'asal', 'Kota asal')}${inp('perj', 'tujuan', 'Kota tujuan')}${inp('perj', 'brkt', 'Tanggal berangkat', { t: 'date' })}${inp('perj', 'kmb', 'Tanggal kembali', { t: 'date' })}</div>
+  <h3 style="margin:10px 0 6px;font-size:14px">Rincian biaya</h3><div class="sc"><table class="tt"><tr><th>Uraian</th><th>Volume</th><th>Satuan</th><th>Tarif (Rp)</th><th class="r">Jumlah</th><th></th></tr>
+  ${p.rows.map((r, i) => `<tr><td><input value="${esc(r.u)}" oninput="A.abr(${i},'u',this.value)"></td><td><input type="number" min="0" style="width:80px" value="${esc(r.q)}" oninput="A.abr(${i},'q',this.value)"></td><td><input style="width:90px" value="${esc(r.s)}" oninput="A.abr(${i},'s',this.value)"></td><td><input type="number" min="0" style="width:130px" value="${esc(r.h)}" oninput="A.abr(${i},'h',this.value)"></td><td class="r" id="abj${i}">${idr((+r.q || 0) * (+r.h || 0))}</td><td><button class="btn" onclick="A.abrd(${i})" aria-label="Hapus baris">✖</button></td></tr>`).join('')}</table></div>
+  <button class="btn" style="margin-top:6px" onclick="A.abra()">➕ Tambah baris</button>
+  <div class="pks" style="margin-top:8px"><span>Total: <b id="abtot">${rpStr(perjTot())}</b></span><span class="mu" id="abtb">${perjTot() ? esc(rupiahKata(perjTot())) : ''}</span></div>
+  <div class="abf"><h3>Penandatangan</h3>${inp('perj', 'ppk', 'Pejabat Pembuat Komitmen')}${inp('perj', 'ppkNip', 'NIP PPK')}${inp('perj', 'bend', 'Bendahara Pengeluaran')}${inp('perj', 'bendNip', 'NIP Bendahara')}${inp('perj', 'kota', 'Kota')}${inp('perj', 'tglk', 'Tanggal kuitansi', { t: 'date' })}</div>${btnCetak}`;
+}
+const rpStr = n => 'Rp ' + idr(n);
+function pgHon() {
+  const c = honCalc();
+  return `<div class="abf"><h3>Kuitansi</h3>${inp('hon', 'no', 'Nomor kuitansi')}${inp('hon', 'ta', 'Tahun anggaran')}${inp('hon', 'akun', 'Mata anggaran / kode akun')}${inp('hon', 'dari', 'Sudah terima dari', { ph: 'Bendahara Pengeluaran' })}
+  <h3>Narasumber &amp; kegiatan</h3>${inp('hon', 'nama', 'Nama narasumber')}${inp('hon', 'id', 'NIP / NIK / NPWP')}${inp('hon', 'jab', 'Jabatan / instansi')}${inp('hon', 'kegiatan', 'Nama kegiatan', { full: true })}${inp('hon', 'materi', 'Materi / topik')}${inp('hon', 'tglg', 'Tanggal kegiatan', { t: 'date' })}${inp('hon', 'tempat', 'Tempat')}
+  <h3>Honorarium &amp; PPh 21</h3>${sel('hon', 'st', 'Status penerima', [['pri', 'Orang pribadi bukan ASN (tarif Pasal 17 x 50%)'], ['12', 'ASN Golongan I / II (0%)'], ['3', 'ASN Golongan III (5%)'], ['4', 'ASN Golongan IV / Pejabat Negara (15%)']])}${inp('hon', 'jp', 'Jumlah JP / jam (isi 1 bila sekali bayar)', { t: 'number' })}${inp('hon', 'tarif', 'Tarif per JP (Rp)', { t: 'number' })}${ST.hon.st === 'pri' ? inp('hon', 'cum', 'Akumulasi bruto tahun ini sebelumnya (Rp)', { t: 'number' }) : ''}</div>
+  <div class="pks" style="margin-top:8px;flex-direction:column;align-items:flex-start" id="abhon">${honSum(c)}</div>
+  <div class="abf"><h3>Penandatangan</h3>${inp('hon', 'ppk', 'Pejabat Pembuat Komitmen')}${inp('hon', 'ppkNip', 'NIP PPK')}${inp('hon', 'bend', 'Bendahara Pengeluaran')}${inp('hon', 'bendNip', 'NIP Bendahara')}${inp('hon', 'kota', 'Kota')}${inp('hon', 'tglk', 'Tanggal kuitansi', { t: 'date' })}</div>${btnCetak}`;
+}
+const honSum = c => `<span>Bruto: <b>${rpStr(c.bruto)}</b> · PPh 21: <b class="er">${rpStr(c.pph)}</b> · Diterima: <b class="ok">${rpStr(c.net)}</b></span><span class="mu" style="font-size:12.5px">${esc(c.ket)}. Bendahara tetap yang memverifikasi dan menyetor pajaknya.</span>`;
+function pgRpt() {
+  const r = ST.rpt;
+  return `<div class="abf">${sel('rpt', 'jenis', 'Jenis daftar', [['hadir', 'Daftar hadir'], ['reg', 'Daftar registrasi peserta'], ['kmr', 'Daftar pembagian kamar hotel']])}${inp('rpt', 'kegiatan', 'Nama kegiatan', { full: true })}${inp('rpt', 'tgl', 'Hari / tanggal', { t: 'date' })}${inp('rpt', 'waktu', 'Waktu', { ph: '08.00 WIB s.d. selesai' })}${inp('rpt', 'tempat', 'Tempat')}${r.jenis === 'kmr' ? inp('rpt', 'hotel', 'Nama hotel') : ''}${inp('rpt', 'n', 'Jumlah baris (maks. 100)', { t: 'number' })}
+  <h3>Penanggung jawab (tanda tangan)</h3>${inp('rpt', 'pjJab', 'Jabatan', { ph: 'Penanggung Jawab Kegiatan' })}${inp('rpt', 'pj', 'Nama')}${inp('rpt', 'pjNip', 'NIP')}</div>${btnCetak}`;
+}
+function pgAbsen() {
+  const L = absenCfg.filter(x => /^https?:\/\//i.test(x.url || ''));
+  if (!L.length) return `<p class="mu">Belum ada tautan absen online. Minta admin mengisi daftar <code>absen</code> di <code>firebase-config.js</code>, contoh:<br><code>export const absen = [{ nama: "Absen Online", url: "https://..." }];</code></p>`;
+  return L.map((x, i) => `<div class="spc"><div class="sph"><div><b>${esc(x.nama || 'Absen online')}</b><br><span class="code">${esc(x.url)}</span></div><div class="f"><a class="btn p" href="${esc(x.url)}" target="_blank" rel="noopener" style="text-decoration:none">🔗 Buka</a><button class="btn" onclick="A.abcp(${i})">📋 Salin tautan</button></div></div></div>`).join('') + '<p class="mu" style="font-size:12.5px">Tautan pertama otomatis dicantumkan di Daftar Hadir yang dicetak.</p>';
+}
+const PAGES = { chk: pgChk, perj: pgPerj, hon: pgHon, rpt: pgRpt, absen: pgAbsen };
+
+function inner() {
+  return `<div class="card"><h2>🧰 Alat bantu</h2><p class="mu" style="margin-top:0">Template dokumen siap cetak. Pilih dokumen, isi data seperlunya, lalu cetak atau simpan sebagai PDF.</p>
+  <div class="jtg">${DOCS.map(([k, ic, t, d]) => `<button type="button" class="jtb ${ST.doc === k ? 'on' : ''}" onclick="A.abd('${k}')"><b>${ic} ${t}</b><span>${d}</span></button>`).join('')}</div></div>
+  ${ST.doc ? `<div class="card"><h2>${DOCS.find(x => x[0] === ST.doc)[1]} ${DOCS.find(x => x[0] === ST.doc)[2]}</h2>${PAGES[ST.doc]()}</div>` : ''}`;
+}
+const rd = () => { const e = $('abwrap'); if (e) e.innerHTML = inner(); };
+
+export function alatInit({ A, hitung, absen }) {
+  hitungFn = hitung; absenCfg = absen || [];
+  A.abd = d => { ST.doc = ST.doc === d ? '' : d; rd(); };
+  A.abs = (g, k, v) => {
+    ST[g][k] = v;
+    if (g === 'perj') updPerj();
+    if (g === 'hon') { const e = $('abhon'); if (e) e.innerHTML = honSum(honCalc()); }
+  };
+  A.abss = (g, k, v) => { ST[g][k] = v; rd(); };
+  A.abr = (i, f, v) => { ST.perj.rows[i][f] = v; updPerj(); };
+  A.abra = () => { ST.perj.rows.push({ u: '', q: '', s: '', h: '' }); rd(); };
+  A.abrd = i => { ST.perj.rows.splice(i, 1); rd(); };
+  A.abcp = async i => {
+    const L = absenCfg.filter(x => /^https?:\/\//i.test(x.url || ''));
+    try { await navigator.clipboard.writeText(L[i].url); alert('Tautan disalin.'); } catch (e) { prompt('Salin tautan ini:', L[i].url); }
+  };
+  A.abprint = () => ({ chk: cetakChk, perj: cetakPerj, hon: cetakHon, rpt: cetakRpt }[ST.doc] || (() => { }))();
+  return () => `<div id="abwrap">${inner()}</div>`;
+}
+function updPerj() {
+  ST.perj.rows.forEach((r, i) => { const e = $('abj' + i); if (e) e.textContent = idr((+r.q || 0) * (+r.h || 0)); });
+  const t = $('abtot'), b = $('abtb'), v = perjTot();
+  if (t) t.textContent = rpStr(v);
+  if (b) b.textContent = v ? rupiahKata(v) : '';
+}

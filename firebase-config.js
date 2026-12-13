@@ -36,3 +36,7 @@ export const catatspby = { emails: [akun.catatspby] };
 // Penyimpanan data dukung (SPJ, undangan, dll.) ke Google Drive lewat Google Apps Script. Lihat drive-upload.gs.
 // Isi url dengan alamat web app hasil Deploy (berakhiran /exec).
 export const drive = { url: "" };
+
+// Tautan absen online (menu Alat Bantu akun pengaju). Tambah satu objek per tautan. Tautan pertama ikut tercetak di Daftar Hadir.
+// Contoh: export const absen = [{ nama: "Absen Kegiatan", url: "https://forms.gle/xxxx" }];
+export const absen = [];
