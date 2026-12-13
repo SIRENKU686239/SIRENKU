@@ -287,17 +287,19 @@ A.gdel=async()=>{closeM();if(!isSA())return alert('Hapus hanya dapat dilakukan o
 
 // ===== Menu Transaksi =====
 function vTrx(){if(isP())return vTrxP();if(!isSA())return vTrx0();setTimeout(bindT);return vTrx0()+tpView()}
-// Filter riwayat transaksi: satker (dari item anggarannya) dan jenis belanja (51/52/53)
-let hfs='',hfj='',hfy='',hfm='';
+// Filter riwayat transaksi: satker (dari item anggarannya), pencarian uraian transaksi, tahun, bulan
+let hfs='',hfq='',hfy='',hfm='';
 const BLN_FLT=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
-const histRows=()=>{const sm=new Map(S.items.map(i=>[i.k,satOf(i)]));return S.trx.filter(t=>(!hfs||sm.get(t.k)===hfs)&&(!hfj||jenisBel(t.k)===hfj)&&(!hfy||t.d.slice(0,4)===hfy)&&(!hfm||t.d.slice(5,7)===hfm))};
-const histChip=()=>`total s.d. ${cut}: ${rp(histRows().filter(t=>t.d<=cut&&inReal(t)).reduce((s,t)=>s+t.a,0))}${hfs||hfj||hfy||hfm?' (terfilter)':''}`;
+const histRows=()=>{const sm=new Map(S.items.map(i=>[i.k,satOf(i)])),um=new Map(S.items.map(i=>[i.k,i.u])),qs=hfq.toLowerCase().split(/\s+/).filter(Boolean);return S.trx.filter(t=>(!hfs||sm.get(t.k)===hfs)&&(!qs.length||(h=>qs.every(w=>h.includes(w)))(((t.n||'')+' '+(um.get(t.k)||'')+' '+(t.k||'')).toLowerCase()))&&(!hfy||t.d.slice(0,4)===hfy)&&(!hfm||t.d.slice(5,7)===hfm))};
+const histChip=()=>`total s.d. ${cut}: ${rp(histRows().filter(t=>t.d<=cut&&inReal(t)).reduce((s,t)=>s+t.a,0))}${hfs||hfq||hfy||hfm?' (terfilter)':''}`;
 const histBar=()=>`<div class="f" style="margin:4px 0 12px"><label>Satker<select onchange="A.hf('s',this.value)"><option value="">Semua satker</option>${satList().map(x=>`<option ${hfs===x?'selected':''}>${esc(x)}</option>`).join('')}</select></label>
-  <label>Jenis belanja<select onchange="A.hf('j',this.value)">${[['','Semua jenis'],['51','Belanja 51 (pegawai)'],['52','Belanja 52 (barang)'],['53','Belanja 53 (modal)']].map(([v,t])=>`<option value="${v}" ${hfj===v?'selected':''}>${t}</option>`).join('')}</select></label>
+  <label>Uraian transaksi<input type="search" id="hfq" value="${esc(hfq)}" placeholder="mis. tunj. fungsional, ATK, perjalanan dinas" autocomplete="off" oninput="A.hf('j',this.value)"></label>
   <label>Tahun<select onchange="A.hf('y',this.value)"><option value="">Semua tahun</option>${[...new Set([...S.trx.map(t=>t.d.slice(0,4)),...(hfy?[hfy]:[])])].sort().reverse().map(y=>`<option ${hfy===y?'selected':''}>${y}</option>`).join('')}</select></label>
   <label>Bulan<select onchange="A.hf('m',this.value)"><option value="">Semua bulan</option>${BLN_FLT.map((n,i)=>{const v=String(i+1).padStart(2,'0');return `<option value="${v}" ${hfm===v?'selected':''}>${n}</option>`}).join('')}</select></label>
-  ${hfs||hfj||hfy||hfm?'<button class="btn" onclick="A.hf(\'r\',\'\')">✖ Reset filter</button>':''}</div>`;
-A.hf=(f,v)=>{if(f==='s')hfs=v;else if(f==='j')hfj=v;else if(f==='y')hfy=v;else if(f==='m')hfm=v;else{hfs='';hfj='';hfy='';hfm=''}const c=$('histTot'),b=$('histBar'),h=$('hist');if(c)c.textContent=histChip();if(b)b.innerHTML=histBar();if(h)h.innerHTML=histHtml()};
+  <button class="btn" id="hfReset" ${hfs||hfq||hfy||hfm?'':'hidden'} onclick="A.hf('r','')">✖ Reset filter</button></div>`;
+A.hf=(f,v)=>{if(f==='s')hfs=v;else if(f==='j')hfq=v;else if(f==='y')hfy=v;else if(f==='m')hfm=v;else{hfs='';hfq='';hfy='';hfm=''}const c=$('histTot'),b=$('histBar'),h=$('hist');if(c)c.textContent=histChip();
+  if(f==='j'){const r=$('hfReset');if(r)r.hidden=!(hfs||hfq||hfy||hfm)}else if(b)b.innerHTML=histBar(); // saat mengetik, bar tidak digambar ulang agar kursor tidak hilang
+  if(h)h.innerHTML=histHtml()};
 function vTrx0(){
   const tot=0;
   return `<div class="card"><h2>✍️ Tambah transaksi realisasi</h2>${picker('add')}<div class="f">
@@ -317,7 +319,7 @@ function belHtml(l){
 function histHtml(){
   const m=Object.fromEntries(S.items.map(i=>[i.k,i.u])),G=new Map();
   [...histRows()].sort((a,b)=>b.d.localeCompare(a.d)).forEach(t=>{const ym=t.d.slice(0,7);if(!G.has(ym))G.set(ym,[]);G.get(ym).push(t)});
-  if(!G.size)return hfs||hfj||hfy||hfm?'<p class="mu">Tidak ada transaksi untuk filter ini.</p>':'<p class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</p>';
+  if(!G.size)return hfs||hfq||hfy||hfm?'<p class="mu">Tidak ada transaksi untuk filter ini.</p>':'<p class="mu">🌱 Belum ada transaksi. Tambahkan transaksi pertama di atas.</p>';
   return [...G].map(([ym,l])=>{
     const open=om.has(ym)||(ed&&l.some(t=>t.id===ed.id)),ap=l.filter(inReal).reduce((s,t)=>s+t.a,0),pn=l.filter(t=>stOf(t)==='pending').length;
     return `<div class="mg ${open?'op':''}"><button class="mgh" onclick="A.tm('${ym}')" aria-expanded="${open}"><span class="mgt">${open?'▾':'▸'} 📅 ${mlabel(ym)}</span><span class="mgs"><span class="chip">${l.length} transaksi</span>${pn?` <span class="chip">⏳ ${pn} menunggu</span>`:''}<b>${rp(ap)}</b></span>${belHtml(l)}</button>`+
