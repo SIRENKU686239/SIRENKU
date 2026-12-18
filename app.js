@@ -579,7 +579,7 @@ function vApv(){
   return B?cP+cW+cR:cR+cP+cW}
 let apIds=[];
 function apModal(ids){apIds=ids;const L=ids.map(id=>S.trx.find(x=>x.id===id)).filter(Boolean);if(!L.length)return;
-  if(!S.metode.length){modal(`<h2>💳 Saldo metode bayar belum ada</h2><p>Isi dulu saldo UP / GU / TUP / LS di menu Metode Bayar.</p><div class="f"><button class="btn p" onclick="A.cm();A.go('mtd')">Buka Metode Bayar</button><button class="btn" onclick="A.cm()">Batal</button></div>`);return}
+  if(!S.metode.length){modal(`<h2>💳 Saldo metode bayar belum ada</h2><p>Isi dulu saldo UP / GU / TUP / LS / KKP di menu Metode Bayar.</p><div class="f"><button class="btn p" onclick="A.cm();A.go('mtd')">Buka Metode Bayar</button><button class="btn" onclick="A.cm()">Batal</button></div>`);return}
   modal(`<h2>✅ Setujui ${L.length>1?L.length+' transaksi':'transaksi'}</h2><p><b>${rp(sum(L))}</b>${L.length===1?' · '+esc(L[0].n||L[0].k):''}</p>
   <div class="f" style="flex-direction:column;align-items:stretch">
   <label>Metode bayar *<select id="apj" onchange="A.apj()"><option value="">— pilih —</option>${Object.entries(JN).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
@@ -607,7 +607,7 @@ A.unap=async id=>{if(!isB())return;const t=S.trx.find(x=>x.id===id);if(!t||stOf(
   try{await updateDoc(doc(db,'trx',id),{st:'pending',mid:'',mj:'',mke:0,mket:'',ab:'',noSpby:'',noKui:'',noDrpp:'',spp:''})}catch(e){alert('Gagal membatalkan: '+e.message)}};
 
 // ===== Metode bayar (saldo diisi bendahara) =====
-const JN={UP:'UP',GU:'GU (GUP)',TUP:'TUP (TU)',LS:'LS'};
+const JN={UP:'UP',GU:'GU (GUP)',TUP:'TUP (TU)',LS:'LS',KKP:'KKP'};
 const sum=l=>l.reduce((s,t)=>s+t.a,0);
 const isC=()=>!!user&&(catatspby.emails||[]).some(e=>e.toLowerCase()===(user.email||'').toLowerCase());
 const nspp=()=>S.trx.filter(t=>stOf(t)==='spby').length;
