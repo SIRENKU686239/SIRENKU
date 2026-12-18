@@ -43,19 +43,24 @@ async function claimSession(){
     if(d&&d.sid!==SID&&Date.now()-(d.hb||0)<STALE)return {ok:false,who:d.who||'',since:d.since||d.hb};
     tx.set(sref(),{sid:SID,hb:Date.now(),since:(d&&d.sid===SID&&d.since)||Date.now(),who:pnm});return {ok:true}})}
   catch(e){return {ok:false,err:e.message}}}
-const beat=()=>updateDoc(sref(),{hb:Date.now(),who:pnm}).catch(()=>{});
-function startSession(){stopSession();hbT=setInterval(beat,30000);
-  sUn=onSnapshot(sref(),s=>{const d=s.data();if(d&&d.sid!==SID){lmsg='Sesi Anda berakhir karena akun pengaju dipakai oleh orang lain.';stopSession();signOut(auth)}},()=>{})}
+// hb = waktu AKTIVITAS terakhir pengguna (klik/ketik/gulir/sentuh), bukan sekadar tab terbuka.
+// Tanpa aktivitas 2 menit (STALE), pengguna berikutnya boleh masuk dan sesi lama otomatis keluar.
+let lastAct=Date.now(),lastSent=0;
+const beat=()=>{if(lastAct<=lastSent)return;lastSent=lastAct;updateDoc(sref(),{hb:lastAct,who:pnm}).catch(()=>{})};
+const act=()=>{lastAct=Date.now();if(sUn&&lastAct-lastSent>10000)beat()};
+['pointerdown','keydown','touchstart','scroll','input'].forEach(ev=>addEventListener(ev,act,{passive:true,capture:true}));
+function startSession(){stopSession();lastAct=lastSent=Date.now();hbT=setInterval(beat,10000);
+  sUn=onSnapshot(sref(),s=>{const d=s.data();if(d&&d.sid!==SID){lmsg='Anda otomatis keluar karena tidak ada aktivitas 2 menit dan akun pengaju sudah dipakai orang lain.';stopSession();signOut(auth)}},()=>{})}
 function stopSession(){if(hbT)clearInterval(hbT);hbT=null;if(sUn)sUn();sUn=null}
 async function releaseSession(){stopSession();try{await runTransaction(db,async tx=>{const s=await tx.get(sref());if(s.exists()&&s.data().sid===SID)tx.delete(sref())})}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&sUn)beat()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)act()});
 
 onAuthStateChanged(auth,async u=>{
   stopSession();user=u;cutInit=false;unsub.forEach(f=>f());unsub=[];
   if(!u){const m=lmsg;lmsg='';return login(m)}
   if(isP()){tab='trx';
     const r=await claimSession();
-    if(!r.ok){lmsg=r.err?'Gagal memeriksa sesi: '+r.err:`Akun pengaju sedang dipakai${r.who?' oleh '+r.who:''} sejak ${hhmm(r.since)}. Silakan coba lagi setelah pengguna tersebut keluar.`;user=null;return signOut(auth)}
+    if(!r.ok){lmsg=r.err?'Gagal memeriksa sesi: '+r.err:`Akun pengaju sedang dipakai${r.who?' oleh '+r.who:''} sejak ${hhmm(r.since)}. Silakan coba lagi setelah pengguna tersebut keluar atau tidak aktif 2 menit.`;user=null;return signOut(auth)}
     startSession()}
   const watch=(name,ord)=>unsub.push(onSnapshot(query(collection(db,name),...(ord?[orderBy(ord,'desc')]:[])),
     s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='trx'&&!cutInit){cutInit=true;const mx=S.trx.reduce((m,t)=>t.d>m?t.d:m,'');if(mx>cut)cut=mx}
