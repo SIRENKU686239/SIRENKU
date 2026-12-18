@@ -442,7 +442,7 @@ const normWa=x=>{let d=String(x||'').replace(/\D/g,'');if(d.startsWith('0'))d='6
 const waOk=d=>/^62\d{8,13}$/.test(d);
 A.fs=(f,v)=>{PF[f]=v;if(f==='pn'){pnm=v}if(f==='d')lampDraw()};
 // ---- Lampiran / data dukung: jenis transaksi, kompres otomatis, simpan ke Google Drive (lewat Google Apps Script) ----
-const JTD={reim:['🔁','Reimbursement','Dibayar dulu, lalu diganti. Wajib upload SPJ.'],ifs:['💵','Imprest Fund System (IFS)','SPJ wajib untuk transaksi bulan Februari dan seterusnya.'],ca:['🧳','Cash Advance','Wajib upload salah satu: undangan, surat tugas, memo, nodin, atau SPPD.']};
+const JTD={reim:['🔁','Reimbursement','Dibayar dulu, lalu diganti. Wajib upload SPJ. Gunakan juga untuk klaim sisa kegiatan dan perdin.'],ifs:['💵','Imprest Fund System (IFS)','SPJ wajib untuk transaksi bulan Februari dan seterusnya.'],ca:['🧳','Cash Advance','Khusus permintaan DP kegiatan dan perdin. Wajib upload salah satu: undangan, surat tugas, memo, nodin, atau SPPD.']};
 const CADOC=['Undangan','Surat Tugas','Memo','Nodin','SPPD'];
 let PFL=[],PFLB='Undangan',lampBusy='';
 const MAXRAW=30*1024*1024,MAXOUT=10*1024*1024;
