@@ -11,35 +11,16 @@ const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 const S={items:[],trx:[],rev:[],metode:[],output:[],timeline:[]};
 let tab='ring',pre=null,q='',cut=new Date().toISOString().slice(0,10),user=null,unsub=[],cutInit=false;
 const $=id=>document.getElementById(id);
-// ===== Tahun anggaran (TA) =====
-// Data yang sudah ada (tanpa penanda tahun) = TA_AWAL dan ID dokumennya tidak berubah. Tahun lain memakai awalan, mis. "2028_".
-// Revisi DIPA: pilih TA-nya lalu impor ulang; pagu TA itu diperbarui, transaksi tetap.
-const TA_AWAL='2027';
-let thPilih='',allItems=[];
-const thNow=()=>String(new Date().getFullYear());
-const itemTA=i=>String(i.ta||TA_AWAL);
-const taData=()=>[...new Set(allItems.map(itemTA))].sort();
-// Bawaan: tahun terbaru yang sudah punya pagu dan tidak melewati tahun berjalan.
-const TA=()=>thPilih||taData().filter(y=>y<=thNow()).pop()||taData()[0]||thNow();
-const taList=()=>{const l=[...new Set([TA_AWAL,...taData()])].sort();return [String(+l[l.length-1]+1),...l.reverse()]};
-const taPfx=()=>TA()===TA_AWAL?'':TA()+'_';
-// Transaksi bertanggal sebelum TA_AWAL (dicatat sebelum tahun anggarannya mulai) tetap dihitung di TA_AWAL.
-const inTA=t=>{const y=String(t.d||'').slice(0,4);return TA()===TA_AWAL?y<=TA_AWAL:y===TA()};
 const rp=n=>'Rp '+new Intl.NumberFormat('id-ID').format(Math.round(n||0));
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pct=(a,b)=>b>0?a/b*100:0;
 const kid=k=>k.replace(/\//g,'_');
-// Tanggal realisasi selalu berada di dalam TA yang dipilih.
-function setCut(){const y=TA(),td=new Date().toISOString().slice(0,10);
-  if(y<thNow()){cut=y+'-12-31';return}
-  cut=S.trx.reduce((m,t)=>inTA(t)&&t.d>m?t.d:m,y===thNow()?td:y+'-01-01')}
-function applyTA(){S.items=allItems.filter(i=>itemTA(i)===TA()).sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}))}
 // Masuk realisasi: sudah disahkan, atau sudah disetujui bendahara dan No. SPBY-nya terisi.
 const inReal=t=>stOf(t)==='approved'||(stOf(t)==='spby'&&!!t.noSpby);
-const real=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
+const real=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
 // Pajak (PPN + PPh) per transaksi. Field 'a' tetap = nilai transaksi TANPA pajak.
 const pjk=t=>(+t.ppn||0)+(+t.pph||0);
-const realPj=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+pjk(t)});return m};
+const realPj=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+pjk(t)});return m};
 const taxTxt=t=>pjk(t)?`<br><span class="mu" style="font-size:11.5px">PPN ${rp(t.ppn)} · PPh ${rp(t.pph)}</span>`:'';
 window.A={};
 const vAlat=alatInit({A,hitung,absen:CFG.absen||[]});
@@ -75,17 +56,17 @@ async function releaseSession(){stopSession();try{await runTransaction(db,async 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)act()});
 
 onAuthStateChanged(auth,async u=>{
-  stopSession();user=u;cutInit=false;thPilih='';allItems=[];S.items=[];unsub.forEach(f=>f());unsub=[];
+  stopSession();user=u;cutInit=false;unsub.forEach(f=>f());unsub=[];
   if(!u){const m=lmsg;lmsg='';return login(m)}
   if(isP()){tab='trx';
     const r=await claimSession();
     if(!r.ok){lmsg=r.err?'Gagal memeriksa sesi: '+r.err:`Akun pengaju sedang dipakai${r.who?' oleh '+r.who:''} sejak ${hhmm(r.since)}. Silakan coba lagi setelah pengguna tersebut keluar atau tidak aktif 2 menit.`;user=null;return signOut(auth)}
     startSession()}
   const watch=(name,ord)=>unsub.push(onSnapshot(query(collection(db,name),...(ord?[orderBy(ord,'desc')]:[])),
-    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='items'){allItems=S.items;const lama=cut.slice(0,4);applyTA();if(lama!==TA())setCut()}
-      if(name==='trx'&&!cutInit){cutInit=true;setCut()}draw()},
+    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='trx'&&!cutInit){cutInit=true;const mx=S.trx.reduce((m,t)=>t.d>m?t.d:m,'');if(mx>cut)cut=mx}
+      if(name==='items')S.items.sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}));draw()},
     e=>alert('Gagal membaca '+name+': '+e.message)));
-  watch('items');watch('trx');watch('timeline');if(!isP()&&!isM())watch('metode');if(!isP()&&!isC()&&!isM())watch('rev','ts');if(isM()){watch('output');tab='keg'}if(isC())tab='spby';draw();
+  watch('items');watch('trx');watch('timeline');if(!isP()&&!isM())watch('metode');if(!isP()&&!isC()&&!isM())watch('rev','ts');if(isM()||isSA())watch('output');if(isM())tab='lap';if(isC())tab='spby';draw();
 });
 
 function login(msg=''){
@@ -98,20 +79,17 @@ A.login=async()=>{try{await signInWithEmailAndPassword(auth,toEmail($('em').valu
 
 function draw(){
   if(!user)return;
-  let T=isP()?[['trx','Ajukan Transaksi','📝'],['pjk','Kalkulator Pajak','🧮'],['alat','Alat Bantu','🧰']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:isM()?[['keg','Rekap Pelaksanaan Kegiatan','📋'],['tl','Timeline Kegiatan','🗓️'],['out','Monitoring Output','🎯']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
+  let T=isP()?[['trx','Ajukan Transaksi','📝'],['pjk','Kalkulator Pajak','🧮'],['alat','Alat Bantu','🧰']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:isM()?[['lap','Rekap Laporan','📑'],['keg','Rekap Pelaksanaan Kegiatan','📋'],['tl','Timeline Kegiatan','🗓️'],['out','Monitoring Output','🎯']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isSA())T.splice(1,0,['lap','Rekap Laporan','📑']);if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
   $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
-  ${isP()?'':`<label>🗂️ Tahun anggaran<select id="thn" onchange="A.thn(this.value)">${taList().map(y=>`<option value="${y}" style="color:#14213d" ${TA()===y?'selected':''}>TA ${y}</option>`).join('')}</select></label>
-  <label>📅 Realisasi s.d. tanggal<input type="date" id="cut" min="${TA()}-01-01" max="${TA()}-12-31" value="${cut}"></label>`}
+  ${isP()?'':`<label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>`}
   ${installBtn()}<span class="usr">👤 ${esc(nm(user.email))}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
   <nav class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')"><span class="ti">${t[2]}</span>${t[1]}${(t[0]==='apv'||t[0]==='spby'||t[0]==='tl')&&tabBadge()?` <span class="chip">${tabBadge()}</span>`:''}</button>`).join('')}</nav>
-  ${banner()}${tlBanner()}<div id="main">${{ring:vRing,keg:vKeg,tl:vTl,out:vOut,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk,alat:vAlat}[tab]()}</div>`;
-  if($('cut'))$('cut').onchange=e=>{const v=e.target.value;if(v.startsWith(TA()+'-'))cut=v;draw()};
+  ${banner()}${tlBanner()}<div id="main">${{ring:vRing,lap:vLap,keg:vKeg,tl:vTl,out:vOut,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk,alat:vAlat}[tab]()}</div>`;
+  if($('cut'))$('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring'){drawFlt();drawTbl()}
   else if(isP()&&tab==='trx'&&PF.jt&&$('flt')){drawFlt()}
 }
-A.go=t=>{tab=t;ed=null;draw()};
-A.thn=y=>{thPilih=y;applyTA();setCut();LV.forEach(([lv])=>F[lv]=[]);fd='';q='';openLv=null;ex=new Map();pre=null;tp=null;ed=null;
-  [KF,OF,TF].forEach(f=>Object.keys(f).forEach(k=>f[k]=''));closeM();draw()};A.out=async()=>{if(isP())await releaseSession();signOut(auth)};
+A.go=t=>{tab=t;ed=null;draw()};A.out=async()=>{if(isP())await releaseSession();signOut(auth)};
 
 function vRing(){
   const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
@@ -226,7 +204,7 @@ function drawTbl(){
 const dkeys=i=>{const n={};return (i.d||[]).map(x=>{const k=[x.g||'',x.u,x.r||''].join('|');n[k]=(n[k]||0)+1;return n[k]>1?k+'#'+n[k]:k})};
 const dlabel=x=>(x.g?x.g+' › ':'')+x.u+(x.r?' ['+x.r+']':'');
 // Realisasi per rincian; transaksi tanpa rincian (atau rinciannya sudah tidak ada) masuk kunci ''.
-function realD(i,val=t=>t.a){const K=new Set(dkeys(i)),m={};S.trx.forEach(t=>{if(t.k===i.k&&inTA(t)&&t.d<=cut&&inReal(t)){const x=K.has(t.rk)?t.rk:'';m[x]=(m[x]||0)+val(t)}});return m}
+function realD(i,val=t=>t.a){const K=new Set(dkeys(i)),m={};S.trx.forEach(t=>{if(t.k===i.k&&t.d<=cut&&inReal(t)){const x=K.has(t.rk)?t.rk:'';m[x]=(m[x]||0)+val(t)}});return m}
 const sumKeys=(i,dd,m)=>{const K=dkeys(i);return dd.reduce((s,x)=>s+(m[K[i.d.indexOf(x)]]||0),0)};
 const rinc=t=>{const i=S.items.find(x=>x.k===t.k);if(!i||!hasD(i))return t.ru||'';const n=dkeys(i).indexOf(t.rk);return n<0?'':dlabel(i.d[n])};
 const rincHtml=t=>{const i=S.items.find(x=>x.k===t.k),r=rinc(t);return r?`<br><span style="font-size:12.5px">↳ ${esc(r)}</span>`:(i&&hasD(i)?'<br><span class="wr" style="font-size:12px">⚠ rincian belanja belum dipilih</span>':'')};
@@ -893,14 +871,7 @@ function mkDet(u,vt,h,a,g){
   if(m){const v=parseFloat(m[1].replace(/,/g,''));if(isFinite(v)){d.v=v;d.s=m[2].trim()}}
   if(g)d.g=g;return d}
 const nmOf=l=>{const o=[];for(const c of l.slice(1)){if(AMT.test(c.t)||VOL.test(c.t))break;o.push(c.t)}return o.join(' ').trim()};
-// Volume & satuan pada baris RO (mis. "12 Layanan") = target output.
-function volOf(l){
-  for(let i=l.length-1;i>0;i--){const t=l[i].t,m=/^(\d{1,3}(?:[.,]\d{3})*|\d+)\s+([A-Za-z].*)$/.exec(t);
-    if(m)return {v:+m[1].replace(/[.,]/g,''),s:m[2].trim()};
-    if(i>1&&/^[A-Za-z][A-Za-z\/ ()-]*$/.test(t)&&/^\d{1,6}$/.test(l[i-1].t))return {v:+l[i-1].t,s:t.trim()}}
-  return null}
 function parseDipa(lines,name){
-  let roV=null;
   let uk='',pg='',pgN='',kgN='',krN='',roN='',krW=false,sk='',ro='',komp='',kompU='',sub='',subU='',alok=0,cur=null,grp='',hdr='',pend=null;
   const M=new Map();
   const flush=()=>{if(pend){pend.e.d.push(mkDet(pend.u,pend.vt,pend.h,pend.a,pend.g));pend=null}};
@@ -917,7 +888,7 @@ function parseDipa(lines,name){
     if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f;pgN=nmOf(l);kgN=krN=roN='';ro=komp=sub='';cur=null;grp='';continue}
     if(/^\d{4}$/.test(f)&&l.length>=2){kgN=nmOf(l);krN=roN='';ro=komp=sub='';cur=null;grp='';continue}
     if(/^\d{4}\.[A-Z]{3}$/.test(f)){krN='';krW=true;roN='';ro=komp=sub='';cur=null;grp='';continue}
-    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;roN=nmOf(l);roV=volOf(l);komp=sub='';cur=null;grp='';continue}
+    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;roN=nmOf(l);komp=sub='';cur=null;grp='';continue}
     if(cur){
       const n=l.length;
       if(f==='>'||f==='>>'){let e=n,m=f==='>>'?2:1;while(m--&&e>1&&AMT.test(l[e-1].t))e--;grp=((f==='>>'?hdr+' ':'')+l.slice(1,e).map(c=>c.t).join(' ')).trim();hdr='';continue}
@@ -937,7 +908,7 @@ function parseDipa(lines,name){
       const k=[uk,pg,ro,komp,sub,f].filter(Boolean).join('.'),
         u=mid+(subU?' — '+subU:'')+(kompU?' ('+kompU+')':''),e=M.get(k);
       if(e){e.p+=amt;cur=e}else{
-        const L={sk,pg:pgN,kg:kgN,kr:krN,ro:roN,kp:kompU,sb:subU,ak:mid,tv:roV&&roV.v,ts:roV&&roV.s};Object.keys(L).forEach(x=>{if(!L[x])delete L[x]});
+        const L={sk,pg:pgN,kg:kgN,kr:krN,ro:roN,kp:kompU,sb:subU,ak:mid};Object.keys(L).forEach(x=>{if(!L[x])delete L[x]});
         cur={k,u,p:amt,d:[],L};M.set(k,cur)}}}
   flush();
   if(!M.size)throw new Error('Format Rincian Kertas Kerja dikenali, tetapi tidak ada baris akun (6 digit) dengan jumlah > 0.');
@@ -977,17 +948,17 @@ function mergePre(ps){
   const tot=p=>p.items.reduce((x,i)=>x+i.p,0);
   return {name:ps.map(p=>p.name).join(' + '),items:ps.flatMap(p=>p.items),seg:4,alok:ps.reduce((a,p)=>a+(p.alok||0),0),ndet:ps.reduce((a,p)=>a+(p.ndet||0),0),dmis:ps.reduce((a,p)=>a+(p.dmis||0),0),sat:sats,
     parts:ps.map(p=>({n:satLabel((p.items[0].L||{}).sk||p.name),c:p.items.length,t:tot(p),ok:!p.alok||p.alok===tot(p)}))}}
-const lsig=L=>L?['sk','pg','kg','kr','ro','kp','sb','ak','tv','ts'].map(x=>L[x]||'').join('|'):'';
+const lsig=L=>L?['sk','pg','kg','kr','ro','kp','sb','ak'].map(x=>L[x]||'').join('|'):'';
 const dsig=d=>(d||[]).map(x=>[x.u,x.r||'',x.v??'',x.s||'',x.h,x.a,x.g||''].join('|')).join('\n');
 function vImp(){
-  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF) <span class="chip">ke TA ${TA()}</span></h2><p class="wr">Pagu akan disimpan ke <b>TA ${TA()}</b>. Untuk tahun lain, ganti pilihan Tahun anggaran di bagian atas <b>sebelum</b> memilih berkas.</p><p class="mu">Versi aplikasi: v11 (multi-satker: kunci item diawali kode unit kerja, filter per satker, impor beberapa PDF sekaligus)</p>
+  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v11 (multi-satker: kunci item diawali kode unit kerja, filter per satker, impor beberapa PDF sekaligus)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. 115.01.WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf" multiple> <span class="mu">Boleh memilih beberapa PDF satker sekaligus.</span></div>`;
   if(pre){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p])),om=Object.fromEntries(S.items.map(i=>[i.k,i]));let n=0,u=0,s=0,dn=0,ln=0;
     pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++;if(i.d!==undefined&&dsig(i.d)!==dsig((om[i.k]||{}).d))dn++;if(i.L&&lsig(i.L)!==lsig((om[i.k]||{}).L))ln++});
     h+=`<div class="card"><h2>👀 Pratinjau: ${esc(pre.name)}</h2>
-    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.${pre.ndet!=null?`<br>Nama hierarki (program/kegiatan/KRO/RO) terbaca untuk ${pre.items.filter(i=>i.L).length} akun, ${ln} baru/berubah.<br>Target output (volume RO) terbaca untuk <b>${new Set(pre.items.filter(i=>i.L&&i.L.tv).map(i=>itemSat(i)+'_'+H(i).id.ro)).size}</b> dari ${new Set(pre.items.filter(i=>H(i).id.ro).map(i=>itemSat(i)+'_'+H(i).id.ro)).size} RO.<br>Rincian belanja terbaca: <b>${pre.ndet}</b> baris, ${dn} akun rincian-nya baru/berubah.${pre.dmis?` <span class="er">⚠ ${pre.dmis} akun jumlah rinciannya tidak sama dengan pagu akun.</span>`:' <span class="ok">✓ jumlah rincian sesuai pagu di semua akun</span>'}`:''}<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
+    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.${pre.ndet!=null?`<br>Nama hierarki (program/kegiatan/KRO/RO) terbaca untuk ${pre.items.filter(i=>i.L).length} akun, ${ln} baru/berubah.<br>Rincian belanja terbaca: <b>${pre.ndet}</b> baris, ${dn} akun rincian-nya baru/berubah.${pre.dmis?` <span class="er">⚠ ${pre.dmis} akun jumlah rinciannya tidak sama dengan pagu akun.</span>`:' <span class="ok">✓ jumlah rincian sesuai pagu di semua akun</span>'}`:''}<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
     ${pre.parts?'<ul>'+pre.parts.map(x=>`<li><b>${esc(x.n)}</b>: ${x.c} akun, pagu ${rp(x.t)}${x.ok?' <span class="ok">✓</span>':' <span class="er">⚠ tidak sama dengan alokasi PDF</span>'}</li>`).join('')+'</ul>':''}
     <label><input type="checkbox" id="zero" checked> ${pre.sat?'Hapus item lama dari satker yang sama yang tidak ada di file ini (satker lain tidak disentuh)':'Hapus item lama yang tidak ada di file ini (data lama dibersihkan)'}</label><br><br>
     <button class="btn p" onclick="A.apply()">✅ Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
@@ -1000,23 +971,21 @@ A.cancel=()=>{pre=null;draw()};
 A.apply=async()=>{
   const old=new Map(S.items.map(i=>[i.k,i])),ch=[],ops=[],nk=new Set(pre.items.map(i=>i.k)),mv=[];
   // transaksi berkode lama (tanpa prefix program) dipindah ke kode baru bila cocok tepat satu item
-  S.trx.forEach(t=>{if(!inTA(t)||nk.has(t.k))return;const o0=old.get(t.k),s0=o0?itemSat(o0):'',c=pre.items.filter(i=>i.k.endsWith('.'+t.k)&&(!s0||i.k.startsWith(s0+'.')));if(c.length===1)mv.push({id:t.id,k:c[0].k})});
+  S.trx.forEach(t=>{if(nk.has(t.k))return;const o0=old.get(t.k),s0=o0?itemSat(o0):'',c=pre.items.filter(i=>i.k.endsWith('.'+t.k)&&(!s0||i.k.startsWith(s0+'.')));if(c.length===1)mv.push({id:t.id,k:c[0].k})});
   const mvi=new Set(mv.map(m=>m.id));
   pre.items.forEach(i=>{const o=old.get(i.k),nd=i.d!==undefined?i.d:((o&&o.d)||[]),nl=i.L!==undefined?i.L:((o&&o.L)||null);
     if(!o)ch.push({k:i.k,u:i.u,a:0,b:i.p});else if(o.p!==i.p)ch.push({k:i.k,u:o.u,a:o.p,b:i.p});
     if(!o||o.p!==i.p||o.u!==i.u||dsig(o.d)!==dsig(nd)||lsig(o.L)!==lsig(nl)){const x={k:i.k,u:i.u,p:i.p,d:nd};if(nl)x.L=nl;ops.push(x)}});
   if($('zero').checked){const ks=new Set(pre.items.map(i=>i.k));
-    const sats=pre.sat?[].concat(pre.sat):null,gone=S.items.filter(o=>!ks.has(o.k)&&(!sats||sats.includes(itemSat(o)))),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>inTA(t)&&gk.has(t.k)&&!mvi.has(t.id)).length;
+    const sats=pre.sat?[].concat(pre.sat):null,gone=S.items.filter(o=>!ks.has(o.k)&&(!sats||sats.includes(itemSat(o)))),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>gk.has(t.k)&&!mvi.has(t.id)).length;
     if(gone.length&&!confirm(gone.length+' item lama akan dihapus permanen.'+(nt?'\n⚠ '+nt+' transaksi realisasi terkait item itu akan kehilangan induk item (tetap tersimpan tapi tidak terhitung).':'')+'\nLanjutkan?'))return;
     gone.forEach(o=>{ch.push({k:o.k,u:o.u,a:o.p,b:0});ops.push({k:o.k,del:1})})}
-  if(!confirm('Terapkan pagu ini ke TAHUN ANGGARAN '+TA()+'?'))return;
-  const th=TA(),pf=taPfx();
   try{
     for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);
-      ops.slice(i,i+400).forEach(x=>{const r=doc(db,'items',pf+kid(x.k));x.del?b.delete(r):b.set(r,{...x,ta:th})});await b.commit()}
+      ops.slice(i,i+400).forEach(x=>{const r=doc(db,'items',kid(x.k));x.del?b.delete(r):b.set(r,x)});await b.commit()}
     for(let i=0;i<mv.length;i+=400){const b=writeBatch(db);
       mv.slice(i,i+400).forEach(m=>b.update(doc(db,'trx',m.id),{k:m.k}));await b.commit()}
-    await addDoc(collection(db,'rev'),{f:pre.name+' (TA '+th+')',by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
+    await addDoc(collection(db,'rev'),{f:pre.name,by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
     pre=null;tab='ring';draw();
     if(mv.length)alert(mv.length+' transaksi realisasi dipindahkan ke kode item baru.')
   }catch(e){alert('Gagal menyimpan: '+e.message)}};
@@ -1053,13 +1022,13 @@ function kegAll(R0){
   S.items.forEach(i=>{
     const h=H(i),m=KRE.exec(i.k),id=h.id.sb||h.id.kp,key=itemSat(i)+'|'+(id||i.k);let e=M.get(key);
     if(!e){const L=i.L||{};
-      e={id:taPfx()+kid(key),sat:satNm(i),kode:m?[m[1].split('.')[2],m[2],m[3],m[4],m[5],m[6]].filter(Boolean).join('.'):i.k,u:(m&&(L.sb||L.kp))||i.u,p:0,r:0};M.set(key,e)}
+      e={id:kid(key),ro:h.id.ro?kid(itemSat(i)+'_'+h.id.ro):'',sat:satNm(i),kode:m?[m[1].split('.')[2],m[2],m[3],m[4],m[5],m[6]].filter(Boolean).join('.'):i.k,u:(m&&(L.sb||L.kp))||i.u,p:0,r:0};M.set(key,e)}
     e.p+=i.p;e.r+=R[i.k]||0});
   return [...M.values()].map(e=>({...e,sisa:e.p-e.r,st:stKeg(e)})).sort(byKode)}
 const kegRows=()=>kegAll().filter(r=>mPass(KF,r));
 function kegSum(L){return ST_KEG.map(s=>{const x=L.filter(r=>r.st===s);return {s,n:x.length,p:x.reduce((a,r)=>a+r.p,0),r:x.reduce((a,r)=>a+r.r,0)}})}
 function vKeg(){
-  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
+  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
   return mFilt(KF,'A.kf',kegAll(),ST_KEG)+'<div id="kegRes">'+kegBody()+'</div>'}
 function kegBody(){
   const L=kegRows(),sm=kegSum(L),P=L.reduce((a,r)=>a+r.p,0),T=L.reduce((a,r)=>a+r.r,0),ic=['✅','⚠️','⏳'];
@@ -1096,25 +1065,23 @@ function outAll(){
   S.items.forEach(i=>{
     const h=H(i),m=KRE.exec(i.k);if(!m||!h.id.ro)return;
     const key=itemSat(i)+'_'+h.id.ro;let e=M.get(key);
-    if(!e){const L=i.L||{},o=O.get(taPfx()+kid(key))||{};
-      e={id:taPfx()+kid(key),sat:satNm(i),kode:m[1].split('.')[2]+'.'+h.cd.ro,u:L.ro||L.kr||i.u,kro:L.kr||'',p:0,r:0,dv:0,ds:'',tv:o.tv??'',sn:o.sn||'',rv:o.rv??'',ket:o.ket||''};M.set(key,e)}
-    if(!e.dv&&i.L&&i.L.tv){e.dv=i.L.tv;e.ds=i.L.ts||''}
+    if(!e){const L=i.L||{},o=O.get(kid(key))||{};
+      e={id:kid(key),sat:satNm(i),kode:m[1].split('.')[2]+'.'+h.cd.ro,u:L.ro||L.kr||i.u,kro:L.kr||'',p:0,r:0,tv:o.tv??'',sn:o.sn||'',rv:o.rv??'',ket:o.ket||''};M.set(key,e)}
     e.p+=i.p;e.r+=R[i.k]||0});
-  // Target isian manual didahulukan; bila kosong memakai volume RO dari DIPA.
-  return [...M.values()].map(e=>{const man=+e.tv>0,tv=man?+e.tv:e.dv;e={...e,man,sn:man?e.sn:(e.ds||e.sn)};const rv=+e.rv||0,cp=tv>0?rv/tv*100:null,sp=pct(e.r,e.p);
+  return [...M.values()].map(e=>{const tv=+e.tv||0,rv=+e.rv||0,cp=tv>0?rv/tv*100:null,sp=pct(e.r,e.p);
     return {...e,tv,rv,cp,sp,st:tv<=0?ST_OUT[3]:rv>=tv?ST_OUT[0]:rv>0?ST_OUT[1]:ST_OUT[2],gap:cp!==null&&sp-cp>10}}).sort(byKode)}
 const outRows=()=>outAll().filter(r=>mPass(OF,r));
 function vOut(){
-  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
+  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
   return mFilt(OF,'A.of',outAll(),ST_OUT)+'<div id="outRes">'+outBody()+'</div>'}
 function outBody(){
   const L=outRows(),ic=['✅','🔄','⏳','📝'];
   return `<div class="stats">${ST_OUT.map((s,n)=>`<div class="st s${n+1}"><span class="ic">${ic[n]}</span><div class="k">${s}</div><div class="v">${L.filter(r=>r.st===s).length} output</div></div>`).join('')}</div>
   <div class="card"><div class="top"><h2>🎯 Monitoring Output Kegiatan <span class="chip">${L.length} RO</span></h2><button class="btn p" onclick="A.outX()">⬇️ Unduh Excel</button></div>
-  <p class="mu sm" style="margin:0 0 8px">Satu baris = satu Rincian Output (RO). Target diambil otomatis dari volume RO di DIPA (ikut berubah saat revisi diimpor, kecuali diubah manual). Isi realisasi volume lewat tombol ✏️; serapan anggaran dihitung otomatis s.d. ${esc(cut)}. Tanda ⚠️ muncul bila serapan melampaui capaian output lebih dari 10 poin.</p>
+  <p class="mu sm" style="margin:0 0 8px">Satu baris = satu Rincian Output (RO). Isi target dan realisasi volume lewat tombol ✏️; serapan anggaran dihitung otomatis s.d. ${esc(cut)}. Tanda ⚠️ muncul bila serapan melampaui capaian output lebih dari 10 poin.</p>
   <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode RO</th><th>Uraian Output</th><th class="r">Pagu</th><th class="r">Serapan</th><th class="r">Target</th><th class="r">Realisasi</th><th class="r">Capaian</th><th>Status</th><th>Keterangan</th><th></th></tr>`+
   (L.map((r,n)=>`<tr><td>${n+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}${r.kro&&r.kro!==r.u?`<br><span class="mu sm">${esc(r.kro)}</span>`:''}</td><td class="r">${rp(r.p)}</td><td class="r">${r.sp.toFixed(1)}%</td>`+
-    `<td class="r">${r.tv>0?nf(r.tv)+' '+esc(r.sn):'-'}${r.man&&r.dv&&r.dv!==r.tv?`<br><span class="wr sm">DIPA: ${nf(r.dv)} ${esc(r.ds)}</span>`:''}</td><td class="r">${r.tv>0?nf(r.rv)+' '+esc(r.sn):'-'}</td><td class="r">${r.cp===null?'-':`<div class="pc"><span>${r.cp.toFixed(1)}%</span><i class="mb"><b style="width:${Math.min(100,r.cp)}%"></b></i></div>`}</td>`+
+    `<td class="r">${r.tv>0?nf(r.tv)+' '+esc(r.sn):'-'}</td><td class="r">${r.tv>0?nf(r.rv)+' '+esc(r.sn):'-'}</td><td class="r">${r.cp===null?'-':`<div class="pc"><span>${r.cp.toFixed(1)}%</span><i class="mb"><b style="width:${Math.min(100,r.cp)}%"></b></i></div>`}</td>`+
     `<td><span class="sbx ${stOutCls[r.st]}">${r.st}</span>${r.gap?'<br><span class="wr sm">⚠️ serapan &gt; capaian</span>':''}</td><td class="sm">${esc(r.ket)}</td><td><button class="btn" data-id="${esc(r.id)}" onclick="A.outEd(this.dataset.id)" title="Isi target & realisasi">✏️</button></td></tr>`).join('')||'<tr><td colspan="12" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table></div></div>'}
 A.of=(f,v)=>{OF[f]=v;const e=$('outRes');if(e)e.innerHTML=outBody()};
 A.outEd=id=>{const r=outAll().find(x=>x.id===id);if(!r)return;
@@ -1129,8 +1096,7 @@ A.outSv=async id=>{if(!isM())return;const r=outAll().find(x=>x.id===id);if(!r)re
   if(tv<0||rv<0)return alert('Volume tidak boleh negatif.');
   if(tv>0&&!$('os').value.trim())return alert('Isi satuan output (mis. Laporan).');
   $('osv').disabled=true;
-  const sn=$('os').value.trim(),ikut=tv===r.dv&&sn===r.ds; // sama dengan DIPA: jangan dikunci sebagai target manual
-  try{await setDoc(doc(db,'output',id),{sat:r.sat,kode:r.kode,u:r.u,tv:ikut?0:tv,rv,sn,ket:$('ok').value.trim(),by:user.email,ts:serverTimestamp()},{merge:true});closeM()}
+  try{await setDoc(doc(db,'output',id),{sat:r.sat,kode:r.kode,u:r.u,tv,rv,sn:$('os').value.trim(),ket:$('ok').value.trim(),by:user.email,ts:serverTimestamp()},{merge:true});closeM()}
   catch(e){$('osv').disabled=false;alert('Gagal menyimpan: '+e.message)}};
 A.outX=()=>{
   const L=outRows(),a=[['MONITORING OUTPUT KEGIATAN TA '+cut.slice(0,4)+' (Posisi '+bulanTxt()+')'],['Serapan anggaran s.d. '+cut+' (tanpa pajak). Target dan realisasi volume diisi akun Monev.'],
@@ -1185,18 +1151,15 @@ function parseBln(v,th){
   if(/^\d{1,2}$/.test(v))return +v>=1&&+v<=12?th+'-'+pad2(+v):'';
   const k=MON[v.slice(0,3)];return k?th+'-'+pad2(k):''}
 // TL-PURE-END
+const TA=()=>today().slice(0,4);
 const TF={s:'',tw:'',st:'',q:''},TWS=['Triwulan I','Triwulan II','Triwulan III','Triwulan IV'];
 const twTxt=r=>qOf(r.tl)===qOf(r.tl2)?TWS[qOf(r.tl)-1]:TWS[qOf(r.tl)-1]+' – '+TWS[qOf(r.tl2)-1].replace('Triwulan ','');
 const fmtLog=v=>/^\d{4}-\d{2}$/.test(v||'')?blnTxt2(v):String(v||'');
-const realNow=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
+const realNow=()=>{const m={};S.trx.forEach(t=>{if(inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
 function tlAll(){
   const T=new Map(S.timeline.map(x=>[x.id,x]));
-  const th=TA(),ke=v=>v?th+v.slice(4):v;
-  const G=new Map(S.output.map(o=>[o.id,o]));
-  return kegAll(realNow()).map(r=>{const tid='tgt_'+r.id,tg=+(G.get(tid)||{}).t||0;let id=r.id,o=T.get(id)||{},lama=false;
-    if(o.bln0&&o.bln0.slice(0,4)!==th){id=r.id+'_'+th;const n=T.get(id);if(n)o=n;else{lama=true;o={...o,bln:ke(o.bln),bln2:ke(o.bln2),bln0:ke(o.bln0),bln02:ke(o.bln02)}}}
-    const tl=o.bln||'',tl2=tl?(o.bln2||tl):'',
-    x={...r,id,tid,tg,lama,tl,tl2,bln0:o.bln0||tl,bln02:o.bln02||o.bln0||tl,log:o.log||[]};x.lv=tlLevel(x);return x})}
+  return kegAll(realNow()).map(r=>{const o=T.get(r.id)||{},tl=o.bln||'',tl2=tl?(o.bln2||tl):'',
+    x={...r,tl,tl2,bln0:o.bln0||tl,bln02:o.bln02||o.bln0||tl,log:o.log||[]};x.lv=tlLevel(x);return x})}
 const tlAlerts=()=>S.timeline.length?tlAll().filter(r=>r.lv===TL_ST[0]||r.lv===TL_ST[1]).sort((a,b)=>(a.lv===b.lv?0:a.lv===TL_ST[0]?-1:1)||a.tl2.localeCompare(b.tl2)||byKode(a,b)):[];
 
 // Banner peringatan (semua peran kecuali Catat SPBY)
@@ -1217,10 +1180,10 @@ const tlPass=r=>(!TF.s||r.sat===TF.s)&&(!TF.tw||(r.tl&&(i=>qOf(r.tl)<=i&&i<=qOf(
   &&(!TF.st||(TF.st==='Perlu tindakan'?(r.lv===TL_ST[0]||r.lv===TL_ST[1]):r.lv===TF.st))
   &&(!TF.q||(r.kode+' '+r.u).toLowerCase().includes(TF.q.trim().toLowerCase()));
 function vTl(){
-  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
+  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
   const sats=[...new Set(kegAll().map(r=>r.sat))].sort((a,b)=>a.localeCompare(b,'id'));
   return `<div class="card"><div class="top"><h2>🗓️ Timeline Kegiatan TA ${TA()}</h2><div class="f"><button class="btn p" onclick="A.tlX()">⬇️ Unduh Excel</button><label class="btn">📥 Impor timeline<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="A.tlImp(this.files[0]);this.value=''"></label></div></div>
-  <p class="mu sm" style="margin:0">Timeline berupa <b>rentang bulan</b> (mulai s.d. selesai; boleh satu bulan atau lebih) sesuai rencana satker. <b>Target realisasi (Rp)</b> diisi lewat tombol ✏️. Bisa massal: unduh Excel, isi kolom <b>Bulan Mulai</b>, <b>Bulan Selesai</b>, dan <b>Target Realisasi (Rp)</b>, lalu impor (bulan hanya mengisi kegiatan yang belum punya timeline; target yang terisi mengganti target lama). Setelah ditetapkan, timeline <b>hanya dapat digeser di dalam triwulan</b> rentang awalnya, mengingat dampaknya pada RPD, realisasi triwulan, dan nilai IKPA. Peringatan muncul saat tinggal ${BATAS_HARI} hari sebelum <b>bulan selesai</b> berakhir, atau bulan selesai terlewat, dan kegiatan belum dilaksanakan (realisasi Rp0).</p></div>
+  <p class="mu sm" style="margin:0">Timeline berupa <b>rentang bulan</b> (mulai s.d. selesai; boleh satu bulan atau lebih) sesuai rencana satker. Bisa massal: unduh Excel, isi kolom <b>Bulan Mulai</b> dan <b>Bulan Selesai</b>, lalu impor (hanya mengisi kegiatan yang belum punya timeline). Setelah ditetapkan, timeline <b>hanya dapat digeser di dalam triwulan</b> rentang awalnya, mengingat dampaknya pada RPD, realisasi triwulan, dan nilai IKPA. Peringatan muncul saat tinggal ${BATAS_HARI} hari sebelum <b>bulan selesai</b> berakhir, atau bulan selesai terlewat, dan kegiatan belum dilaksanakan (realisasi Rp0).</p></div>
   <div class="card"><h2>🔎 Filter</h2><div class="mfl">${mSel('Satker',TF.s,sats,"A.tf('s',")}${mSel('Triwulan',TF.tw,TWS,"A.tf('tw',")}${mSel('Status timeline',TF.st,['Perlu tindakan',...TL_ST],"A.tf('st',")}${mTxt("A.tf('q',",TF.q)}</div></div>
   <div id="tlRes">${tlBody()}</div>`}
 A.tf=(f,v)=>{TF[f]=v;const e=$('tlRes');if(e)e.innerHTML=tlBody()};
@@ -1237,23 +1200,11 @@ function tlBody(){
     if(r.log.length)b.push(`<button class="btn" ${id} onclick="A.tlHist(this.dataset.id)" title="Riwayat perubahan">📜</button>`);return b.join(' ')};
   return `<div class="stats">${cd.map((c,i)=>`<div class="st s${i+1}"><span class="ic">${c[0]}</span><div class="k">${c[2]}</div><div class="v">${n(c[1])} kegiatan</div></div>`).join('')}</div>
   <div class="card"><h2>📅 Jadwal kegiatan <span class="chip">${L.length} kegiatan</span></h2><p class="mu sm" style="margin:0 0 8px">Kotak berwarna = bulan dalam rentang timeline, garis putus-putus = bulan rentang awal sebelum digeser, garis bawah = bulan berjalan. Status dihitung dari realisasi sampai hari ini dan batas akhir = bulan selesai.</p>
-  <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode</th><th>Uraian Kegiatan</th><th class="r">Target Realisasi (Rp)</th><th>Timeline</th><th class="r">Realisasi</th><th>Status</th><th>Aksi</th></tr>`+
-  (L.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}</td><td class="r" style="white-space:nowrap">${r.tg?`<b>${rp(r.tg)}</b>`:'<span class="mu sm">Belum diisi</span>'} <button class="btn" data-id="${esc(r.id)}" onclick="A.tgEd(this.dataset.id)" title="Isi target realisasi">✏️</button>${r.tg>r.p?'<br><span class="wr sm">⚠️ melebihi pagu</span>':''}</td><td>${tlStrip(r)}${r.tl?`<b>${rngOf(r.tl,r.tl2)}</b> <span class="mu sm">· ${twTxt(r)}</span>${r.bln0!==r.tl||r.bln02!==r.tl2?`<br><span class="mu sm">digeser dari ${rngOf(r.bln0,r.bln02)}</span>`:''}`:'<span class="mu sm">Belum ditetapkan</span>'}</td>`+
-    `<td class="r">${pct(r.r,r.p).toFixed(1)}%<br><span class="mu sm">${rp(r.r)}</span>${r.tg?`<br><span class="sm">${pct(r.r,r.tg).toFixed(1)}% dari target</span>`:''}</td><td><span class="sbx ${tlCls[r.lv]}">${r.lv}</span>${r.lv===TL_ST[0]||r.lv===TL_ST[1]?`<br><span class="sm ${tlCls[r.lv]}">${esc(tlMsg(r))}</span>`:''}</td><td style="white-space:nowrap">${act(r)}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+
-  (L.length?`<tr class="tot"><td></td><td></td><td></td><td>JUMLAH (${L.length} kegiatan)</td><td class="r">${rp(L.reduce((a,r)=>a+r.tg,0))}</td><td></td><td class="r">${rp(L.reduce((a,r)=>a+r.r,0))}</td><td></td><td></td></tr>`:'')+'</table></div></div>'}
+  <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode</th><th>Uraian Kegiatan</th><th>Timeline</th><th class="r">Realisasi</th><th>Status</th><th>Aksi</th></tr>`+
+  (L.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}</td><td>${tlStrip(r)}${r.tl?`<b>${rngOf(r.tl,r.tl2)}</b> <span class="mu sm">· ${twTxt(r)}</span>${r.bln0!==r.tl||r.bln02!==r.tl2?`<br><span class="mu sm">digeser dari ${rngOf(r.bln0,r.bln02)}</span>`:''}`:'<span class="mu sm">Belum ditetapkan</span>'}</td>`+
+    `<td class="r">${pct(r.r,r.p).toFixed(1)}%<br><span class="mu sm">${rp(r.r)}</span></td><td><span class="sbx ${tlCls[r.lv]}">${r.lv}</span>${r.lv===TL_ST[0]||r.lv===TL_ST[1]?`<br><span class="sm ${tlCls[r.lv]}">${esc(tlMsg(r))}</span>`:''}</td><td style="white-space:nowrap">${act(r)}</td></tr>`).join('')||'<tr><td colspan="8" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table></div></div>'}
 
 const tlRow=id=>tlAll().find(x=>x.id===id);
-const saveTg=(r,t)=>({sat:r.sat,kode:r.kode,u:r.u,t,by:user.email,ts:serverTimestamp()});
-A.tgEd=id=>{const r=tlRow(id);if(!r)return;
-  modal(`<h2>🎯 Target realisasi</h2><p class="mu sm" style="margin:0 0 10px"><b>${esc(r.kode)}</b> · ${esc(r.u)}<br>${esc(r.sat)}<br>Pagu: <b>${rp(r.p)}</b></p>
-  <label>Target realisasi (Rp)<input id="tgv" type="number" min="0" step="1" inputmode="numeric" value="${r.tg||''}" placeholder="kosongkan = belum diisi"></label>
-  <div class="f" style="justify-content:flex-end;margin-top:8px"><button class="btn" onclick="A.cm()">Batal</button><button class="btn p" id="tgb" data-id="${esc(id)}" onclick="A.tgSv(this.dataset.id)">💾 Simpan</button></div>`)};
-A.tgSv=async id=>{if(!isM())return;const r=tlRow(id);if(!r)return;const t=Math.round(+$('tgv').value||0);
-  if(t<0)return alert('Target tidak boleh negatif.');
-  if(t>r.p&&!confirm(`Target ${rp(t)} melebihi pagu ${rp(r.p)}. Tetap simpan?`))return;
-  $('tgb').disabled=true;
-  try{await setDoc(doc(db,'output',r.tid),saveTg(r,t));closeM()}
-  catch(e){$('tgb').disabled=false;alert('Gagal menyimpan: '+e.message)}};
 const blnOpt=(l,sel)=>l.map(ym=>`<option value="${ym}" ${ym===sel?'selected':''}>${blnTxt2(ym)}</option>`).join('');
 // Jaga bulan selesai tidak lebih awal dari bulan mulai
 A.tlSync=()=>{const a=$('tlm').value,e=$('tlm2');if(e.value<a){const o=[...e.options].find(x=>x.value>=a);if(o)e.value=o.value}};
@@ -1283,8 +1234,7 @@ A.tlMvSv=async id=>{if(!isM())return;const r=tlRow(id);if(!r||!r.tl)return;
   if(!mvOk(r,a,b))return alert(`Perubahan tidak diizinkan. Rentang harus berbeda dari yang sekarang, berada di dalam ${blnTxt2(winStart(r))} s.d. ${blnTxt2(winEnd(r))}, bulan mulai tidak setelah bulan selesai, dan bulan selesai bukan bulan yang sudah lewat.`);
   if(!al||!oleh)return alert('Isi alasan perubahan dan pihak yang menginformasikan.');
   $('tlb').disabled=true;
-  try{if(r.lama)await setDoc(doc(db,'timeline',id),{sat:r.sat,kode:r.kode,u:r.u,bln:r.bln0,bln2:r.bln02,bln0:r.bln0,bln02:r.bln02,log:r.log,by:user.email,ts:serverTimestamp()});
-    await updateDoc(doc(db,'timeline',id),{bln:a,bln2:b,log:[...r.log,{dari:rngOf(r.tl,r.tl2),ke:rngOf(a,b),al,oleh,by:user.email,t:Date.now()}],by:user.email,ts:serverTimestamp()});closeM()}
+  try{await updateDoc(doc(db,'timeline',id),{bln:a,bln2:b,log:[...r.log,{dari:rngOf(r.tl,r.tl2),ke:rngOf(a,b),al,oleh,by:user.email,t:Date.now()}],by:user.email,ts:serverTimestamp()});closeM()}
   catch(e){$('tlb').disabled=false;alert('Gagal menyimpan: '+e.message)}};
 A.tlHist=id=>{const r=tlRow(id);if(!r)return;
   modal(`<h2>📜 Riwayat timeline</h2><p class="mu sm" style="margin:0 0 8px">${esc(r.u)}<br>Rentang awal: <b>${rngOf(r.bln0,r.bln02)}</b></p><div style="max-height:50vh;overflow:auto">`+
@@ -1292,11 +1242,11 @@ A.tlHist=id=>{const r=tlRow(id);if(!r)return;
     `</div><div class="f" style="justify-content:flex-end;margin-top:8px"><button class="btn p" onclick="A.cm()">Tutup</button></div>`)};
 
 A.tlX=()=>{
-  const L=tlAll().filter(tlPass),a=[['TIMELINE KEGIATAN TA '+TA()],['Isi kolom "Bulan Mulai" dan "Bulan Selesai" (nama bulan atau angka 1-12; Bulan Selesai kosong = sama dengan Bulan Mulai) lalu impor di menu Timeline Kegiatan. Bulan hanya mengisi kegiatan yang belum punya timeline; Target Realisasi (Rp) yang terisi akan mengganti target lama.'],
-    ['No','Nama Satker','Kode Anggaran','Uraian Kegiatan','Bulan Mulai','Bulan Selesai','Triwulan','Pagu Revisi (Rp)','Target Realisasi (Rp)','Realisasi (Rp)','% Realisasi','Status Timeline'],
-    ...L.map((r,i)=>[i+1,r.sat,r.kode,r.u,r.tl?NMB[+r.tl.slice(5,7)-1]:'',r.tl?NMB[+r.tl2.slice(5,7)-1]:'',r.tl?twTxt(r):'',r.p,r.tg||'',r.r,r.p>0?r.r/r.p:0,r.lv])];
-  const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=[5,30,24,62,14,14,16,17,22,17,11,20].map(wch=>({wch}));
-  xlFmt(w,3,a.length-1,[7,8,9],'#,##0');xlFmt(w,3,a.length-1,[10],'0.00%');
+  const L=tlAll().filter(tlPass),a=[['TIMELINE KEGIATAN TA '+TA()],['Isi kolom "Bulan Mulai" dan "Bulan Selesai" (nama bulan atau angka 1-12; Bulan Selesai kosong = sama dengan Bulan Mulai) lalu impor di menu Timeline Kegiatan. Impor hanya mengisi kegiatan yang belum punya timeline.'],
+    ['No','Nama Satker','Kode Anggaran','Uraian Kegiatan','Bulan Mulai','Bulan Selesai','Triwulan','Pagu Revisi (Rp)','Realisasi (Rp)','% Realisasi','Status Timeline'],
+    ...L.map((r,i)=>[i+1,r.sat,r.kode,r.u,r.tl?NMB[+r.tl.slice(5,7)-1]:'',r.tl?NMB[+r.tl2.slice(5,7)-1]:'',r.tl?twTxt(r):'',r.p,r.r,r.p>0?r.r/r.p:0,r.lv])];
+  const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=[5,30,24,62,14,14,16,17,17,11,20].map(wch=>({wch}));
+  xlFmt(w,3,a.length-1,[7,8],'#,##0');xlFmt(w,3,a.length-1,[9],'0.00%');
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,w,'Timeline');XLSX.writeFile(wb,'Timeline_Kegiatan_TA'+TA()+'.xlsx')};
 A.tlImp=async f=>{
   if(!f||!isM())return;
@@ -1305,30 +1255,65 @@ A.tlImp=async f=>{
       hi=rows.findIndex(r=>r.some(c=>/^kode anggaran$/i.test(String(c).trim())));
     if(hi<0)return alert('Kolom "Kode Anggaran" tidak ditemukan. Gunakan berkas hasil Unduh Excel atau template.');
     const Hd=rows[hi].map(c=>String(c).trim().toLowerCase()),ci=n=>Hd.findIndex(c=>c.startsWith(n)),cs=ci('nama satker'),ck=ci('kode anggaran'),
-      cb=ci('bulan mulai')>=0?ci('bulan mulai'):ci('bulan timeline'),ce=ci('bulan selesai'),cg=ci('target realisasi'),TGT=[];
+      cb=ci('bulan mulai')>=0?ci('bulan mulai'):ci('bulan timeline'),ce=ci('bulan selesai');
     if(cs<0||cb<0)return alert('Kolom "Nama Satker" dan "Bulan Mulai" wajib ada.');
     const all=tlAll(),mp=new Map(all.map(r=>[r.sat+'|'+r.kode,r])),mk=new Map(),th=TA(),W=[];let ada=0,kosong=0,salah=0,tak=0;
     all.forEach(r=>mk.set(r.kode,[...(mk.get(r.kode)||[]),r]));
     rows.slice(hi+1).forEach(x=>{const kd=String(x[ck]).trim();if(!kd)return;
-      const gv=cg<0?'':x[cg],g=typeof gv==='number'?Math.round(gv):+String(gv).replace(/,\d{1,2}$/,'').replace(/\D/g,'')||0,isi=!!String(x[cb]).trim();
-      if(!isi){kosong++;if(!(g>0))return}
+      if(!String(x[cb]).trim()){kosong++;return}
       let r=mp.get(String(x[cs]).trim()+'|'+kd);if(!r){const c=mk.get(kd);if(c&&c.length===1)r=c[0]}   // nama satker beda tulisan: cocokkan lewat kode bila unik
       if(!r){tak++;return}
-      if(g>0&&g!==r.tg)TGT.push([r,g]);
-      if(!isi)return;
       const a=parseBln(x[cb],th),b=ce>=0&&String(x[ce]).trim()?parseBln(x[ce],th):a;
       if(!a||!b||b<a){salah++;return}
       if(r.tl){ada++;return}
       W.push([r,a,b])});
     const info=`Sudah punya timeline (dilewati): ${ada}\nBulan mulai kosong: ${kosong}\nBulan tidak dikenali / bukan tahun ${th} / selesai sebelum mulai: ${salah}\nBaris tidak cocok dengan data aplikasi: ${tak}`;
-    if(!W.length&&!TGT.length)return alert('Tidak ada timeline atau target baru yang diimpor.\n'+info);
-    const lebih=TGT.filter(([r,g])=>g>r.p).length;
-    if(!confirm(`Impor ${W.length} timeline baru dan ${TGT.length} target realisasi?${lebih?`\n⚠ ${lebih} target melebihi pagu.`:''}\n${info}\n\nSetelah tersimpan, timeline hanya dapat digeser di dalam triwulan rentang awalnya.`))return;
+    if(!W.length)return alert('Tidak ada timeline baru yang diimpor.\n'+info);
+    if(!confirm(`Impor ${W.length} timeline baru?\n${info}\n\nSetelah tersimpan, timeline hanya dapat digeser di dalam triwulan rentang awalnya.`))return;
     for(let i=0;i<W.length;i+=400){const b=writeBatch(db);
       W.slice(i,i+400).forEach(([r,a,z])=>b.set(doc(db,'timeline',r.id),{sat:r.sat,kode:r.kode,u:r.u,bln:a,bln2:z,bln0:a,bln02:z,log:[],by:user.email,ts:serverTimestamp()}));
       await b.commit()}
-    for(let i=0;i<TGT.length;i+=400){const b=writeBatch(db);
-      TGT.slice(i,i+400).forEach(([r,g])=>b.set(doc(db,'output',r.tid),saveTg(r,g)));
-      await b.commit()}
-    alert(`${W.length} timeline dan ${TGT.length} target berhasil diimpor.`)
+    alert(`${W.length} timeline berhasil diimpor.`)
   }catch(e){alert('Gagal impor: '+e.message)}};
+
+
+// ===== Rekap Laporan: pelaksanaan kegiatan + timeline + output dalam satu tabel (akun Monev) =====
+const LF={s:'',sp:'',stl:'',so:'',q:''};
+function lapAll(){
+  const O=new Map(outAll().map(o=>[o.id,o])),T=new Map(tlAll().map(t=>[t.id,t]));
+  return kegAll().map(k=>{const t=T.get(k.id)||{};return {...k,tl:t.tl||'',tl2:t.tl2||'',lv:t.lv||TL_ST[5],o:O.get(k.ro)||null}})}
+const lapPass=r=>(!LF.s||r.sat===LF.s)&&(!LF.sp||r.st===LF.sp)&&(!LF.stl||r.lv===LF.stl)&&(!LF.so||(r.o&&r.o.st===LF.so))
+  &&(!LF.q||(r.kode+' '+r.u).toLowerCase().includes(LF.q.trim().toLowerCase()));
+function vLap(){
+  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
+  const sats=[...new Set(kegAll().map(r=>r.sat))].sort((a,b)=>a.localeCompare(b,'id'));
+  return `<div class="card"><h2>🔎 Filter</h2><div class="mfl">${mSel('Satker',LF.s,sats,"A.lf('s',")}${mSel('Status pelaksanaan',LF.sp,ST_KEG,"A.lf('sp',")}${mSel('Status timeline',LF.stl,TL_ST,"A.lf('stl',")}${mSel('Status output',LF.so,ST_OUT,"A.lf('so',")}${mTxt("A.lf('q',",LF.q)}</div></div><div id="lapRes">${lapBody()}</div>`}
+A.lf=(f,v)=>{LF[f]=v;const e=$('lapRes');if(e)e.innerHTML=lapBody()};
+const lapCnt=(L,key,list)=>list.map(s=>[s,L.filter(x=>key(x)===s).length]);
+function lapSum(L){
+  const ros=[...new Map(L.filter(r=>r.o).map(r=>[r.o.id,r.o])).values()];
+  return [['Pelaksanaan Kegiatan',lapCnt(L,r=>r.st,ST_KEG),stCls,'kegiatan'],['Timeline',lapCnt(L,r=>r.lv,TL_ST),tlCls,'kegiatan'],['Output (per RO)',lapCnt(ros,o=>o.st,ST_OUT),stOutCls,'RO']]}
+const lapOut=o=>o?`<div class="sm"><span class="code">${esc(o.kode)}</span><br>${o.tv>0?nf(o.rv)+' / '+nf(o.tv)+' '+esc(o.sn):'target belum diisi'}${o.cp!==null?' · '+o.cp.toFixed(1)+'%':''}<br><span class="sbx ${stOutCls[o.st]}">${o.st}</span></div>`:'<span class="mu sm">-</span>';
+function lapBody(){
+  const L=lapAll().filter(lapPass),P=L.reduce((a,r)=>a+r.p,0),T=L.reduce((a,r)=>a+r.r,0);
+  return `<div class="stats">`+lapSum(L).map(([t,rows,cl,u])=>`<div class="card" style="margin:0"><h2>${t}</h2><table>${rows.map(([s,n])=>`<tr><td><span class="sbx ${cl[s]}">${s}</span></td><td class="r"><b>${n}</b> <span class="mu sm">${u}</span></td></tr>`).join('')}</table></div>`).join('')+`</div>
+  <div class="card"><div class="top"><h2>📑 Rekap Laporan TA ${esc(cut.slice(0,4))} <span class="chip">Posisi ${esc(bulanTxt())}</span></h2><button class="btn p" onclick="A.lapX()">⬇️ Unduh Excel</button></div>
+  <p class="mu sm" style="margin:0 0 8px">Satu baris = satu kegiatan (komponen / sub komponen). Pelaksanaan dihitung s.d. ${esc(cut)}; status timeline dihitung dari realisasi sampai hari ini; output ditampilkan per RO sehingga kegiatan dalam RO yang sama menampilkan capaian output yang sama.</p>
+  <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode</th><th>Uraian Kegiatan</th><th class="r">Pagu</th><th class="r">Realisasi</th><th class="r">%</th><th>Pelaksanaan</th><th>Timeline</th><th>Output (RO)</th></tr>`+
+  (L.map((r,n)=>`<tr><td>${n+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}</td><td class="r">${rp(r.p)}</td><td class="r">${rp(r.r)}</td><td class="r">${pct(r.r,r.p).toFixed(2)}%</td><td><span class="sbx ${stCls[r.st]}">${r.st}</span></td>`+
+    `<td>${r.tl?`<b class="sm">${rngOf(r.tl,r.tl2)}</b><br>`:''}<span class="sbx ${tlCls[r.lv]}">${r.lv}</span></td><td>${lapOut(r.o)}</td></tr>`).join('')||'<tr><td colspan="10" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+
+  (L.length?`<tr class="tot"><td></td><td></td><td></td><td>JUMLAH (${L.length} kegiatan)</td><td class="r">${rp(P)}</td><td class="r">${rp(T)}</td><td class="r">${pct(T,P).toFixed(2)}%</td><td></td><td></td><td></td></tr>`:'')+'</table></div></div>'}
+A.lapX=()=>{
+  const L=lapAll().filter(lapPass),P=L.reduce((a,r)=>a+r.p,0),T=L.reduce((a,r)=>a+r.r,0),Y=cut.slice(0,4);
+  const a=[['REKAP LAPORAN MONEV TA '+Y+' (Posisi '+bulanTxt()+')'],['Pelaksanaan kegiatan s.d. '+cut+' (tanpa pajak) | Timeline & output sesuai data aplikasi saat ini.'],
+    ['No','Nama Satker','Kode Anggaran','Uraian Kegiatan','Pagu Revisi (Rp)','Realisasi (Rp)','% Realisasi','Sisa Anggaran (Rp)','Status Pelaksanaan','Bulan Mulai','Bulan Selesai','Status Timeline','Kode RO','Uraian Output','Target Volume','Realisasi Volume','Satuan','% Capaian Output','Status Output'],
+    ...L.map((r,i)=>{const o=r.o;return [i+1,r.sat,r.kode,r.u,r.p,r.r,r.p>0?r.r/r.p:0,r.sisa,r.st,r.tl?NMB[+r.tl.slice(5,7)-1]:'',r.tl?NMB[+r.tl2.slice(5,7)-1]:'',r.lv,
+      o?o.kode:'',o?o.u:'',o&&o.tv?o.tv:'',o&&o.tv?o.rv:'',o?o.sn:'',o&&o.cp!==null?o.cp/100:'',o?o.st:'']}),
+    ['','','','JUMLAH',P,T,P>0?T/P:0,P-T,'','','','','','','','','','','']];
+  const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=[5,30,24,58,17,17,11,17,32,13,13,18,22,40,12,12,12,14,20].map(wch=>({wch}));
+  xlFmt(w,3,a.length-1,[4,5,7],'#,##0');xlFmt(w,3,a.length-1,[6,17],'0.00%');
+  const sm=lapSum(L),b=[['RINGKASAN REKAP LAPORAN'],[]];
+  sm.forEach(([t,rows,,u])=>{b.push([t,'Jumlah ('+u+')']);rows.forEach(([s,n])=>b.push([s,n]));b.push([])});
+  const w2=XLSX.utils.aoa_to_sheet(b);w2['!cols']=[40,20].map(wch=>({wch}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,w,'Rekap Laporan');XLSX.utils.book_append_sheet(wb,w2,'Ringkasan');
+  XLSX.writeFile(wb,'Rekap_Laporan_Monev_TA'+Y+'.xlsx')};
