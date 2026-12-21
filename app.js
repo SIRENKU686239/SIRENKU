@@ -893,7 +893,14 @@ function mkDet(u,vt,h,a,g){
   if(m){const v=parseFloat(m[1].replace(/,/g,''));if(isFinite(v)){d.v=v;d.s=m[2].trim()}}
   if(g)d.g=g;return d}
 const nmOf=l=>{const o=[];for(const c of l.slice(1)){if(AMT.test(c.t)||VOL.test(c.t))break;o.push(c.t)}return o.join(' ').trim()};
+// Volume & satuan pada baris RO (mis. "12 Layanan") = target output.
+function volOf(l){
+  for(let i=l.length-1;i>0;i--){const t=l[i].t,m=/^(\d{1,3}(?:[.,]\d{3})*|\d+)\s+([A-Za-z].*)$/.exec(t);
+    if(m)return {v:+m[1].replace(/[.,]/g,''),s:m[2].trim()};
+    if(i>1&&/^[A-Za-z][A-Za-z\/ ()-]*$/.test(t)&&/^\d{1,6}$/.test(l[i-1].t))return {v:+l[i-1].t,s:t.trim()}}
+  return null}
 function parseDipa(lines,name){
+  let roV=null;
   let uk='',pg='',pgN='',kgN='',krN='',roN='',krW=false,sk='',ro='',komp='',kompU='',sub='',subU='',alok=0,cur=null,grp='',hdr='',pend=null;
   const M=new Map();
   const flush=()=>{if(pend){pend.e.d.push(mkDet(pend.u,pend.vt,pend.h,pend.a,pend.g));pend=null}};
@@ -910,7 +917,7 @@ function parseDipa(lines,name){
     if(/^\d{3}\.\d{2}\.[A-Z]{2}$/.test(f)){pg=f;pgN=nmOf(l);kgN=krN=roN='';ro=komp=sub='';cur=null;grp='';continue}
     if(/^\d{4}$/.test(f)&&l.length>=2){kgN=nmOf(l);krN=roN='';ro=komp=sub='';cur=null;grp='';continue}
     if(/^\d{4}\.[A-Z]{3}$/.test(f)){krN='';krW=true;roN='';ro=komp=sub='';cur=null;grp='';continue}
-    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;roN=nmOf(l);komp=sub='';cur=null;grp='';continue}
+    if(/^\d{4}\.[A-Z]{3}\.\d{3}$/.test(f)){ro=f;roN=nmOf(l);roV=volOf(l);komp=sub='';cur=null;grp='';continue}
     if(cur){
       const n=l.length;
       if(f==='>'||f==='>>'){let e=n,m=f==='>>'?2:1;while(m--&&e>1&&AMT.test(l[e-1].t))e--;grp=((f==='>>'?hdr+' ':'')+l.slice(1,e).map(c=>c.t).join(' ')).trim();hdr='';continue}
@@ -930,7 +937,7 @@ function parseDipa(lines,name){
       const k=[uk,pg,ro,komp,sub,f].filter(Boolean).join('.'),
         u=mid+(subU?' — '+subU:'')+(kompU?' ('+kompU+')':''),e=M.get(k);
       if(e){e.p+=amt;cur=e}else{
-        const L={sk,pg:pgN,kg:kgN,kr:krN,ro:roN,kp:kompU,sb:subU,ak:mid};Object.keys(L).forEach(x=>{if(!L[x])delete L[x]});
+        const L={sk,pg:pgN,kg:kgN,kr:krN,ro:roN,kp:kompU,sb:subU,ak:mid,tv:roV&&roV.v,ts:roV&&roV.s};Object.keys(L).forEach(x=>{if(!L[x])delete L[x]});
         cur={k,u,p:amt,d:[],L};M.set(k,cur)}}}
   flush();
   if(!M.size)throw new Error('Format Rincian Kertas Kerja dikenali, tetapi tidak ada baris akun (6 digit) dengan jumlah > 0.');
@@ -970,7 +977,7 @@ function mergePre(ps){
   const tot=p=>p.items.reduce((x,i)=>x+i.p,0);
   return {name:ps.map(p=>p.name).join(' + '),items:ps.flatMap(p=>p.items),seg:4,alok:ps.reduce((a,p)=>a+(p.alok||0),0),ndet:ps.reduce((a,p)=>a+(p.ndet||0),0),dmis:ps.reduce((a,p)=>a+(p.dmis||0),0),sat:sats,
     parts:ps.map(p=>({n:satLabel((p.items[0].L||{}).sk||p.name),c:p.items.length,t:tot(p),ok:!p.alok||p.alok===tot(p)}))}}
-const lsig=L=>L?['sk','pg','kg','kr','ro','kp','sb','ak'].map(x=>L[x]||'').join('|'):'';
+const lsig=L=>L?['sk','pg','kg','kr','ro','kp','sb','ak','tv','ts'].map(x=>L[x]||'').join('|'):'';
 const dsig=d=>(d||[]).map(x=>[x.u,x.r||'',x.v??'',x.s||'',x.h,x.a,x.g||''].join('|')).join('\n');
 function vImp(){
   let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF) <span class="chip">ke TA ${TA()}</span></h2><p class="wr">Pagu akan disimpan ke <b>TA ${TA()}</b>. Untuk tahun lain, ganti pilihan Tahun anggaran di bagian atas <b>sebelum</b> memilih berkas.</p><p class="mu">Versi aplikasi: v11 (multi-satker: kunci item diawali kode unit kerja, filter per satker, impor beberapa PDF sekaligus)</p>
@@ -980,7 +987,7 @@ function vImp(){
     const old=Object.fromEntries(S.items.map(i=>[i.k,i.p])),om=Object.fromEntries(S.items.map(i=>[i.k,i]));let n=0,u=0,s=0,dn=0,ln=0;
     pre.items.forEach(i=>{if(!(i.k in old))n++;else if(old[i.k]!==i.p)u++;else s++;if(i.d!==undefined&&dsig(i.d)!==dsig((om[i.k]||{}).d))dn++;if(i.L&&lsig(i.L)!==lsig((om[i.k]||{}).L))ln++});
     h+=`<div class="card"><h2>👀 Pratinjau: ${esc(pre.name)}</h2>
-    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.${pre.ndet!=null?`<br>Nama hierarki (program/kegiatan/KRO/RO) terbaca untuk ${pre.items.filter(i=>i.L).length} akun, ${ln} baru/berubah.<br>Rincian belanja terbaca: <b>${pre.ndet}</b> baris, ${dn} akun rincian-nya baru/berubah.${pre.dmis?` <span class="er">⚠ ${pre.dmis} akun jumlah rinciannya tidak sama dengan pagu akun.</span>`:' <span class="ok">✓ jumlah rincian sesuai pagu di semua akun</span>'}`:''}<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
+    <p>${pre.items.length} item terbaca (${pre.seg} kolom kode) — <b class="ok">${n} baru</b>, <b class="wr">${u} pagu berubah</b>, ${s} tetap.${pre.ndet!=null?`<br>Nama hierarki (program/kegiatan/KRO/RO) terbaca untuk ${pre.items.filter(i=>i.L).length} akun, ${ln} baru/berubah.<br>Target output (volume RO) terbaca untuk <b>${new Set(pre.items.filter(i=>i.L&&i.L.tv).map(i=>itemSat(i)+'_'+H(i).id.ro)).size}</b> dari ${new Set(pre.items.filter(i=>H(i).id.ro).map(i=>itemSat(i)+'_'+H(i).id.ro)).size} RO.<br>Rincian belanja terbaca: <b>${pre.ndet}</b> baris, ${dn} akun rincian-nya baru/berubah.${pre.dmis?` <span class="er">⚠ ${pre.dmis} akun jumlah rinciannya tidak sama dengan pagu akun.</span>`:' <span class="ok">✓ jumlah rincian sesuai pagu di semua akun</span>'}`:''}<br>Total pagu file: <b>${rp(pre.items.reduce((x,i)=>x+i.p,0))}</b>${pre.alok?(pre.items.reduce((x,i)=>x+i.p,0)===pre.alok?' <span class="ok">✓ sesuai alokasi di PDF</span>':`<br><span class="er">⚠ Tidak sama dengan alokasi di PDF (${rp(pre.alok)}). Periksa sebelum menerapkan.</span>`):''}</p>
     ${pre.parts?'<ul>'+pre.parts.map(x=>`<li><b>${esc(x.n)}</b>: ${x.c} akun, pagu ${rp(x.t)}${x.ok?' <span class="ok">✓</span>':' <span class="er">⚠ tidak sama dengan alokasi PDF</span>'}</li>`).join('')+'</ul>':''}
     <label><input type="checkbox" id="zero" checked> ${pre.sat?'Hapus item lama dari satker yang sama yang tidak ada di file ini (satker lain tidak disentuh)':'Hapus item lama yang tidak ada di file ini (data lama dibersihkan)'}</label><br><br>
     <button class="btn p" onclick="A.apply()">✅ Terapkan revisi</button> <button class="btn" onclick="A.cancel()">Batal</button></div>`}
@@ -1090,9 +1097,11 @@ function outAll(){
     const h=H(i),m=KRE.exec(i.k);if(!m||!h.id.ro)return;
     const key=itemSat(i)+'_'+h.id.ro;let e=M.get(key);
     if(!e){const L=i.L||{},o=O.get(taPfx()+kid(key))||{};
-      e={id:taPfx()+kid(key),sat:satNm(i),kode:m[1].split('.')[2]+'.'+h.cd.ro,u:L.ro||L.kr||i.u,kro:L.kr||'',p:0,r:0,tv:o.tv??'',sn:o.sn||'',rv:o.rv??'',ket:o.ket||''};M.set(key,e)}
+      e={id:taPfx()+kid(key),sat:satNm(i),kode:m[1].split('.')[2]+'.'+h.cd.ro,u:L.ro||L.kr||i.u,kro:L.kr||'',p:0,r:0,dv:0,ds:'',tv:o.tv??'',sn:o.sn||'',rv:o.rv??'',ket:o.ket||''};M.set(key,e)}
+    if(!e.dv&&i.L&&i.L.tv){e.dv=i.L.tv;e.ds=i.L.ts||''}
     e.p+=i.p;e.r+=R[i.k]||0});
-  return [...M.values()].map(e=>{const tv=+e.tv||0,rv=+e.rv||0,cp=tv>0?rv/tv*100:null,sp=pct(e.r,e.p);
+  // Target isian manual didahulukan; bila kosong memakai volume RO dari DIPA.
+  return [...M.values()].map(e=>{const man=+e.tv>0,tv=man?+e.tv:e.dv;e={...e,man,sn:man?e.sn:(e.ds||e.sn)};const rv=+e.rv||0,cp=tv>0?rv/tv*100:null,sp=pct(e.r,e.p);
     return {...e,tv,rv,cp,sp,st:tv<=0?ST_OUT[3]:rv>=tv?ST_OUT[0]:rv>0?ST_OUT[1]:ST_OUT[2],gap:cp!==null&&sp-cp>10}}).sort(byKode)}
 const outRows=()=>outAll().filter(r=>mPass(OF,r));
 function vOut(){
@@ -1102,10 +1111,10 @@ function outBody(){
   const L=outRows(),ic=['✅','🔄','⏳','📝'];
   return `<div class="stats">${ST_OUT.map((s,n)=>`<div class="st s${n+1}"><span class="ic">${ic[n]}</span><div class="k">${s}</div><div class="v">${L.filter(r=>r.st===s).length} output</div></div>`).join('')}</div>
   <div class="card"><div class="top"><h2>🎯 Monitoring Output Kegiatan <span class="chip">${L.length} RO</span></h2><button class="btn p" onclick="A.outX()">⬇️ Unduh Excel</button></div>
-  <p class="mu sm" style="margin:0 0 8px">Satu baris = satu Rincian Output (RO). Isi target dan realisasi volume lewat tombol ✏️; serapan anggaran dihitung otomatis s.d. ${esc(cut)}. Tanda ⚠️ muncul bila serapan melampaui capaian output lebih dari 10 poin.</p>
+  <p class="mu sm" style="margin:0 0 8px">Satu baris = satu Rincian Output (RO). Target diambil otomatis dari volume RO di DIPA (ikut berubah saat revisi diimpor, kecuali diubah manual). Isi realisasi volume lewat tombol ✏️; serapan anggaran dihitung otomatis s.d. ${esc(cut)}. Tanda ⚠️ muncul bila serapan melampaui capaian output lebih dari 10 poin.</p>
   <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode RO</th><th>Uraian Output</th><th class="r">Pagu</th><th class="r">Serapan</th><th class="r">Target</th><th class="r">Realisasi</th><th class="r">Capaian</th><th>Status</th><th>Keterangan</th><th></th></tr>`+
   (L.map((r,n)=>`<tr><td>${n+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}${r.kro&&r.kro!==r.u?`<br><span class="mu sm">${esc(r.kro)}</span>`:''}</td><td class="r">${rp(r.p)}</td><td class="r">${r.sp.toFixed(1)}%</td>`+
-    `<td class="r">${r.tv>0?nf(r.tv)+' '+esc(r.sn):'-'}</td><td class="r">${r.tv>0?nf(r.rv)+' '+esc(r.sn):'-'}</td><td class="r">${r.cp===null?'-':`<div class="pc"><span>${r.cp.toFixed(1)}%</span><i class="mb"><b style="width:${Math.min(100,r.cp)}%"></b></i></div>`}</td>`+
+    `<td class="r">${r.tv>0?nf(r.tv)+' '+esc(r.sn):'-'}${r.man&&r.dv&&r.dv!==r.tv?`<br><span class="wr sm">DIPA: ${nf(r.dv)} ${esc(r.ds)}</span>`:''}</td><td class="r">${r.tv>0?nf(r.rv)+' '+esc(r.sn):'-'}</td><td class="r">${r.cp===null?'-':`<div class="pc"><span>${r.cp.toFixed(1)}%</span><i class="mb"><b style="width:${Math.min(100,r.cp)}%"></b></i></div>`}</td>`+
     `<td><span class="sbx ${stOutCls[r.st]}">${r.st}</span>${r.gap?'<br><span class="wr sm">⚠️ serapan &gt; capaian</span>':''}</td><td class="sm">${esc(r.ket)}</td><td><button class="btn" data-id="${esc(r.id)}" onclick="A.outEd(this.dataset.id)" title="Isi target & realisasi">✏️</button></td></tr>`).join('')||'<tr><td colspan="12" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table></div></div>'}
 A.of=(f,v)=>{OF[f]=v;const e=$('outRes');if(e)e.innerHTML=outBody()};
 A.outEd=id=>{const r=outAll().find(x=>x.id===id);if(!r)return;
@@ -1120,7 +1129,8 @@ A.outSv=async id=>{if(!isM())return;const r=outAll().find(x=>x.id===id);if(!r)re
   if(tv<0||rv<0)return alert('Volume tidak boleh negatif.');
   if(tv>0&&!$('os').value.trim())return alert('Isi satuan output (mis. Laporan).');
   $('osv').disabled=true;
-  try{await setDoc(doc(db,'output',id),{sat:r.sat,kode:r.kode,u:r.u,tv,rv,sn:$('os').value.trim(),ket:$('ok').value.trim(),by:user.email,ts:serverTimestamp()},{merge:true});closeM()}
+  const sn=$('os').value.trim(),ikut=tv===r.dv&&sn===r.ds; // sama dengan DIPA: jangan dikunci sebagai target manual
+  try{await setDoc(doc(db,'output',id),{sat:r.sat,kode:r.kode,u:r.u,tv:ikut?0:tv,rv,sn,ket:$('ok').value.trim(),by:user.email,ts:serverTimestamp()},{merge:true});closeM()}
   catch(e){$('osv').disabled=false;alert('Gagal menyimpan: '+e.message)}};
 A.outX=()=>{
   const L=outRows(),a=[['MONITORING OUTPUT KEGIATAN TA '+cut.slice(0,4)+' (Posisi '+bulanTxt()+')'],['Serapan anggaran s.d. '+cut+' (tanpa pajak). Target dan realisasi volume diisi akun Monev.'],
@@ -1182,10 +1192,11 @@ const realNow=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&inReal(t))m[t.k]=(m[
 function tlAll(){
   const T=new Map(S.timeline.map(x=>[x.id,x]));
   const th=TA(),ke=v=>v?th+v.slice(4):v;
-  return kegAll(realNow()).map(r=>{let id=r.id,o=T.get(id)||{},lama=false;
+  const G=new Map(S.output.map(o=>[o.id,o]));
+  return kegAll(realNow()).map(r=>{const tid='tgt_'+r.id,tg=+(G.get(tid)||{}).t||0;let id=r.id,o=T.get(id)||{},lama=false;
     if(o.bln0&&o.bln0.slice(0,4)!==th){id=r.id+'_'+th;const n=T.get(id);if(n)o=n;else{lama=true;o={...o,bln:ke(o.bln),bln2:ke(o.bln2),bln0:ke(o.bln0),bln02:ke(o.bln02)}}}
     const tl=o.bln||'',tl2=tl?(o.bln2||tl):'',
-    x={...r,id,lama,tl,tl2,bln0:o.bln0||tl,bln02:o.bln02||o.bln0||tl,log:o.log||[]};x.lv=tlLevel(x);return x})}
+    x={...r,id,tid,tg,lama,tl,tl2,bln0:o.bln0||tl,bln02:o.bln02||o.bln0||tl,log:o.log||[]};x.lv=tlLevel(x);return x})}
 const tlAlerts=()=>S.timeline.length?tlAll().filter(r=>r.lv===TL_ST[0]||r.lv===TL_ST[1]).sort((a,b)=>(a.lv===b.lv?0:a.lv===TL_ST[0]?-1:1)||a.tl2.localeCompare(b.tl2)||byKode(a,b)):[];
 
 // Banner peringatan (semua peran kecuali Catat SPBY)
@@ -1209,7 +1220,7 @@ function vTl(){
   if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
   const sats=[...new Set(kegAll().map(r=>r.sat))].sort((a,b)=>a.localeCompare(b,'id'));
   return `<div class="card"><div class="top"><h2>🗓️ Timeline Kegiatan TA ${TA()}</h2><div class="f"><button class="btn p" onclick="A.tlX()">⬇️ Unduh Excel</button><label class="btn">📥 Impor timeline<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="A.tlImp(this.files[0]);this.value=''"></label></div></div>
-  <p class="mu sm" style="margin:0">Timeline berupa <b>rentang bulan</b> (mulai s.d. selesai; boleh satu bulan atau lebih) sesuai rencana satker. Bisa massal: unduh Excel, isi kolom <b>Bulan Mulai</b> dan <b>Bulan Selesai</b>, lalu impor (hanya mengisi kegiatan yang belum punya timeline). Setelah ditetapkan, timeline <b>hanya dapat digeser di dalam triwulan</b> rentang awalnya, mengingat dampaknya pada RPD, realisasi triwulan, dan nilai IKPA. Peringatan muncul saat tinggal ${BATAS_HARI} hari sebelum <b>bulan selesai</b> berakhir, atau bulan selesai terlewat, dan kegiatan belum dilaksanakan (realisasi Rp0).</p></div>
+  <p class="mu sm" style="margin:0">Timeline berupa <b>rentang bulan</b> (mulai s.d. selesai; boleh satu bulan atau lebih) sesuai rencana satker. <b>Target realisasi (Rp)</b> diisi lewat tombol ✏️. Bisa massal: unduh Excel, isi kolom <b>Bulan Mulai</b>, <b>Bulan Selesai</b>, dan <b>Target Realisasi (Rp)</b>, lalu impor (bulan hanya mengisi kegiatan yang belum punya timeline; target yang terisi mengganti target lama). Setelah ditetapkan, timeline <b>hanya dapat digeser di dalam triwulan</b> rentang awalnya, mengingat dampaknya pada RPD, realisasi triwulan, dan nilai IKPA. Peringatan muncul saat tinggal ${BATAS_HARI} hari sebelum <b>bulan selesai</b> berakhir, atau bulan selesai terlewat, dan kegiatan belum dilaksanakan (realisasi Rp0).</p></div>
   <div class="card"><h2>🔎 Filter</h2><div class="mfl">${mSel('Satker',TF.s,sats,"A.tf('s',")}${mSel('Triwulan',TF.tw,TWS,"A.tf('tw',")}${mSel('Status timeline',TF.st,['Perlu tindakan',...TL_ST],"A.tf('st',")}${mTxt("A.tf('q',",TF.q)}</div></div>
   <div id="tlRes">${tlBody()}</div>`}
 A.tf=(f,v)=>{TF[f]=v;const e=$('tlRes');if(e)e.innerHTML=tlBody()};
@@ -1226,11 +1237,23 @@ function tlBody(){
     if(r.log.length)b.push(`<button class="btn" ${id} onclick="A.tlHist(this.dataset.id)" title="Riwayat perubahan">📜</button>`);return b.join(' ')};
   return `<div class="stats">${cd.map((c,i)=>`<div class="st s${i+1}"><span class="ic">${c[0]}</span><div class="k">${c[2]}</div><div class="v">${n(c[1])} kegiatan</div></div>`).join('')}</div>
   <div class="card"><h2>📅 Jadwal kegiatan <span class="chip">${L.length} kegiatan</span></h2><p class="mu sm" style="margin:0 0 8px">Kotak berwarna = bulan dalam rentang timeline, garis putus-putus = bulan rentang awal sebelum digeser, garis bawah = bulan berjalan. Status dihitung dari realisasi sampai hari ini dan batas akhir = bulan selesai.</p>
-  <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode</th><th>Uraian Kegiatan</th><th>Timeline</th><th class="r">Realisasi</th><th>Status</th><th>Aksi</th></tr>`+
-  (L.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}</td><td>${tlStrip(r)}${r.tl?`<b>${rngOf(r.tl,r.tl2)}</b> <span class="mu sm">· ${twTxt(r)}</span>${r.bln0!==r.tl||r.bln02!==r.tl2?`<br><span class="mu sm">digeser dari ${rngOf(r.bln0,r.bln02)}</span>`:''}`:'<span class="mu sm">Belum ditetapkan</span>'}</td>`+
-    `<td class="r">${pct(r.r,r.p).toFixed(1)}%<br><span class="mu sm">${rp(r.r)}</span></td><td><span class="sbx ${tlCls[r.lv]}">${r.lv}</span>${r.lv===TL_ST[0]||r.lv===TL_ST[1]?`<br><span class="sm ${tlCls[r.lv]}">${esc(tlMsg(r))}</span>`:''}</td><td style="white-space:nowrap">${act(r)}</td></tr>`).join('')||'<tr><td colspan="8" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+'</table></div></div>'}
+  <div class="sc"><table><tr><th>No</th><th>Satker</th><th>Kode</th><th>Uraian Kegiatan</th><th class="r">Target Realisasi (Rp)</th><th>Timeline</th><th class="r">Realisasi</th><th>Status</th><th>Aksi</th></tr>`+
+  (L.map((r,i)=>`<tr><td>${i+1}</td><td>${esc(r.sat)}</td><td class="code">${esc(r.kode)}</td><td>${esc(r.u)}</td><td class="r" style="white-space:nowrap">${r.tg?`<b>${rp(r.tg)}</b>`:'<span class="mu sm">Belum diisi</span>'} <button class="btn" data-id="${esc(r.id)}" onclick="A.tgEd(this.dataset.id)" title="Isi target realisasi">✏️</button>${r.tg>r.p?'<br><span class="wr sm">⚠️ melebihi pagu</span>':''}</td><td>${tlStrip(r)}${r.tl?`<b>${rngOf(r.tl,r.tl2)}</b> <span class="mu sm">· ${twTxt(r)}</span>${r.bln0!==r.tl||r.bln02!==r.tl2?`<br><span class="mu sm">digeser dari ${rngOf(r.bln0,r.bln02)}</span>`:''}`:'<span class="mu sm">Belum ditetapkan</span>'}</td>`+
+    `<td class="r">${pct(r.r,r.p).toFixed(1)}%<br><span class="mu sm">${rp(r.r)}</span>${r.tg?`<br><span class="sm">${pct(r.r,r.tg).toFixed(1)}% dari target</span>`:''}</td><td><span class="sbx ${tlCls[r.lv]}">${r.lv}</span>${r.lv===TL_ST[0]||r.lv===TL_ST[1]?`<br><span class="sm ${tlCls[r.lv]}">${esc(tlMsg(r))}</span>`:''}</td><td style="white-space:nowrap">${act(r)}</td></tr>`).join('')||'<tr><td colspan="9" class="mu">Tidak ada data yang cocok dengan filter.</td></tr>')+
+  (L.length?`<tr class="tot"><td></td><td></td><td></td><td>JUMLAH (${L.length} kegiatan)</td><td class="r">${rp(L.reduce((a,r)=>a+r.tg,0))}</td><td></td><td class="r">${rp(L.reduce((a,r)=>a+r.r,0))}</td><td></td><td></td></tr>`:'')+'</table></div></div>'}
 
 const tlRow=id=>tlAll().find(x=>x.id===id);
+const saveTg=(r,t)=>({sat:r.sat,kode:r.kode,u:r.u,t,by:user.email,ts:serverTimestamp()});
+A.tgEd=id=>{const r=tlRow(id);if(!r)return;
+  modal(`<h2>🎯 Target realisasi</h2><p class="mu sm" style="margin:0 0 10px"><b>${esc(r.kode)}</b> · ${esc(r.u)}<br>${esc(r.sat)}<br>Pagu: <b>${rp(r.p)}</b></p>
+  <label>Target realisasi (Rp)<input id="tgv" type="number" min="0" step="1" inputmode="numeric" value="${r.tg||''}" placeholder="kosongkan = belum diisi"></label>
+  <div class="f" style="justify-content:flex-end;margin-top:8px"><button class="btn" onclick="A.cm()">Batal</button><button class="btn p" id="tgb" data-id="${esc(id)}" onclick="A.tgSv(this.dataset.id)">💾 Simpan</button></div>`)};
+A.tgSv=async id=>{if(!isM())return;const r=tlRow(id);if(!r)return;const t=Math.round(+$('tgv').value||0);
+  if(t<0)return alert('Target tidak boleh negatif.');
+  if(t>r.p&&!confirm(`Target ${rp(t)} melebihi pagu ${rp(r.p)}. Tetap simpan?`))return;
+  $('tgb').disabled=true;
+  try{await setDoc(doc(db,'output',r.tid),saveTg(r,t));closeM()}
+  catch(e){$('tgb').disabled=false;alert('Gagal menyimpan: '+e.message)}};
 const blnOpt=(l,sel)=>l.map(ym=>`<option value="${ym}" ${ym===sel?'selected':''}>${blnTxt2(ym)}</option>`).join('');
 // Jaga bulan selesai tidak lebih awal dari bulan mulai
 A.tlSync=()=>{const a=$('tlm').value,e=$('tlm2');if(e.value<a){const o=[...e.options].find(x=>x.value>=a);if(o)e.value=o.value}};
@@ -1269,11 +1292,11 @@ A.tlHist=id=>{const r=tlRow(id);if(!r)return;
     `</div><div class="f" style="justify-content:flex-end;margin-top:8px"><button class="btn p" onclick="A.cm()">Tutup</button></div>`)};
 
 A.tlX=()=>{
-  const L=tlAll().filter(tlPass),a=[['TIMELINE KEGIATAN TA '+TA()],['Isi kolom "Bulan Mulai" dan "Bulan Selesai" (nama bulan atau angka 1-12; Bulan Selesai kosong = sama dengan Bulan Mulai) lalu impor di menu Timeline Kegiatan. Impor hanya mengisi kegiatan yang belum punya timeline.'],
-    ['No','Nama Satker','Kode Anggaran','Uraian Kegiatan','Bulan Mulai','Bulan Selesai','Triwulan','Pagu Revisi (Rp)','Realisasi (Rp)','% Realisasi','Status Timeline'],
-    ...L.map((r,i)=>[i+1,r.sat,r.kode,r.u,r.tl?NMB[+r.tl.slice(5,7)-1]:'',r.tl?NMB[+r.tl2.slice(5,7)-1]:'',r.tl?twTxt(r):'',r.p,r.r,r.p>0?r.r/r.p:0,r.lv])];
-  const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=[5,30,24,62,14,14,16,17,17,11,20].map(wch=>({wch}));
-  xlFmt(w,3,a.length-1,[7,8],'#,##0');xlFmt(w,3,a.length-1,[9],'0.00%');
+  const L=tlAll().filter(tlPass),a=[['TIMELINE KEGIATAN TA '+TA()],['Isi kolom "Bulan Mulai" dan "Bulan Selesai" (nama bulan atau angka 1-12; Bulan Selesai kosong = sama dengan Bulan Mulai) lalu impor di menu Timeline Kegiatan. Bulan hanya mengisi kegiatan yang belum punya timeline; Target Realisasi (Rp) yang terisi akan mengganti target lama.'],
+    ['No','Nama Satker','Kode Anggaran','Uraian Kegiatan','Bulan Mulai','Bulan Selesai','Triwulan','Pagu Revisi (Rp)','Target Realisasi (Rp)','Realisasi (Rp)','% Realisasi','Status Timeline'],
+    ...L.map((r,i)=>[i+1,r.sat,r.kode,r.u,r.tl?NMB[+r.tl.slice(5,7)-1]:'',r.tl?NMB[+r.tl2.slice(5,7)-1]:'',r.tl?twTxt(r):'',r.p,r.tg||'',r.r,r.p>0?r.r/r.p:0,r.lv])];
+  const w=XLSX.utils.aoa_to_sheet(a);w['!cols']=[5,30,24,62,14,14,16,17,22,17,11,20].map(wch=>({wch}));
+  xlFmt(w,3,a.length-1,[7,8,9],'#,##0');xlFmt(w,3,a.length-1,[10],'0.00%');
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,w,'Timeline');XLSX.writeFile(wb,'Timeline_Kegiatan_TA'+TA()+'.xlsx')};
 A.tlImp=async f=>{
   if(!f||!isM())return;
@@ -1282,23 +1305,30 @@ A.tlImp=async f=>{
       hi=rows.findIndex(r=>r.some(c=>/^kode anggaran$/i.test(String(c).trim())));
     if(hi<0)return alert('Kolom "Kode Anggaran" tidak ditemukan. Gunakan berkas hasil Unduh Excel atau template.');
     const Hd=rows[hi].map(c=>String(c).trim().toLowerCase()),ci=n=>Hd.findIndex(c=>c.startsWith(n)),cs=ci('nama satker'),ck=ci('kode anggaran'),
-      cb=ci('bulan mulai')>=0?ci('bulan mulai'):ci('bulan timeline'),ce=ci('bulan selesai');
+      cb=ci('bulan mulai')>=0?ci('bulan mulai'):ci('bulan timeline'),ce=ci('bulan selesai'),cg=ci('target realisasi'),TGT=[];
     if(cs<0||cb<0)return alert('Kolom "Nama Satker" dan "Bulan Mulai" wajib ada.');
     const all=tlAll(),mp=new Map(all.map(r=>[r.sat+'|'+r.kode,r])),mk=new Map(),th=TA(),W=[];let ada=0,kosong=0,salah=0,tak=0;
     all.forEach(r=>mk.set(r.kode,[...(mk.get(r.kode)||[]),r]));
     rows.slice(hi+1).forEach(x=>{const kd=String(x[ck]).trim();if(!kd)return;
-      if(!String(x[cb]).trim()){kosong++;return}
+      const gv=cg<0?'':x[cg],g=typeof gv==='number'?Math.round(gv):+String(gv).replace(/,\d{1,2}$/,'').replace(/\D/g,'')||0,isi=!!String(x[cb]).trim();
+      if(!isi){kosong++;if(!(g>0))return}
       let r=mp.get(String(x[cs]).trim()+'|'+kd);if(!r){const c=mk.get(kd);if(c&&c.length===1)r=c[0]}   // nama satker beda tulisan: cocokkan lewat kode bila unik
       if(!r){tak++;return}
+      if(g>0&&g!==r.tg)TGT.push([r,g]);
+      if(!isi)return;
       const a=parseBln(x[cb],th),b=ce>=0&&String(x[ce]).trim()?parseBln(x[ce],th):a;
       if(!a||!b||b<a){salah++;return}
       if(r.tl){ada++;return}
       W.push([r,a,b])});
     const info=`Sudah punya timeline (dilewati): ${ada}\nBulan mulai kosong: ${kosong}\nBulan tidak dikenali / bukan tahun ${th} / selesai sebelum mulai: ${salah}\nBaris tidak cocok dengan data aplikasi: ${tak}`;
-    if(!W.length)return alert('Tidak ada timeline baru yang diimpor.\n'+info);
-    if(!confirm(`Impor ${W.length} timeline baru?\n${info}\n\nSetelah tersimpan, timeline hanya dapat digeser di dalam triwulan rentang awalnya.`))return;
+    if(!W.length&&!TGT.length)return alert('Tidak ada timeline atau target baru yang diimpor.\n'+info);
+    const lebih=TGT.filter(([r,g])=>g>r.p).length;
+    if(!confirm(`Impor ${W.length} timeline baru dan ${TGT.length} target realisasi?${lebih?`\n⚠ ${lebih} target melebihi pagu.`:''}\n${info}\n\nSetelah tersimpan, timeline hanya dapat digeser di dalam triwulan rentang awalnya.`))return;
     for(let i=0;i<W.length;i+=400){const b=writeBatch(db);
       W.slice(i,i+400).forEach(([r,a,z])=>b.set(doc(db,'timeline',r.id),{sat:r.sat,kode:r.kode,u:r.u,bln:a,bln2:z,bln0:a,bln02:z,log:[],by:user.email,ts:serverTimestamp()}));
       await b.commit()}
-    alert(`${W.length} timeline berhasil diimpor.`)
+    for(let i=0;i<TGT.length;i+=400){const b=writeBatch(db);
+      TGT.slice(i,i+400).forEach(([r,g])=>b.set(doc(db,'output',r.tid),saveTg(r,g)));
+      await b.commit()}
+    alert(`${W.length} timeline dan ${TGT.length} target berhasil diimpor.`)
   }catch(e){alert('Gagal impor: '+e.message)}};
