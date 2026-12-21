@@ -1240,14 +1240,16 @@ A.tlImp=async f=>{
     if(hi<0)return alert('Kolom "Kode Anggaran" tidak ditemukan. Gunakan berkas hasil Unduh Excel.');
     const Hd=rows[hi].map(c=>String(c).trim().toLowerCase()),ci=n=>Hd.findIndex(c=>c.startsWith(n)),cs=ci('nama satker'),ck=ci('kode anggaran'),cb=ci('bulan timeline');
     if(cs<0||cb<0)return alert('Kolom "Nama Satker" dan "Bulan Timeline" wajib ada.');
-    const all=tlAll(),mp=new Map(all.map(r=>[r.sat+'|'+r.kode,r])),th=TA(),W=[];let ada=0,kosong=0,salah=0;
-    rows.slice(hi+1).forEach(x=>{const k=String(x[cs]).trim()+'|'+String(x[ck]).trim(),r=mp.get(k);if(!r||!String(x[ck]).trim())return;
+    const all=tlAll(),mp=new Map(all.map(r=>[r.sat+'|'+r.kode,r])),mk=new Map(),th=TA(),W=[];let ada=0,kosong=0,salah=0,tak=0;all.forEach(r=>mk.set(r.kode,[...(mk.get(r.kode)||[]),r]));
+    rows.slice(hi+1).forEach(x=>{const kd=String(x[ck]).trim();if(!kd)return;
       if(!String(x[cb]).trim()){kosong++;return}
+      let r=mp.get(String(x[cs]).trim()+'|'+kd);if(!r){const c=mk.get(kd);if(c&&c.length===1)r=c[0]}   // nama satker beda tulisan: cocokkan lewat kode bila unik
+      if(!r){tak++;return}
       const ym=parseBln(x[cb],th);if(!ym){salah++;return}
       if(r.tl){ada++;return}
       W.push([r,ym])});
-    if(!W.length)return alert(`Tidak ada timeline baru yang diimpor.\nSudah punya timeline (dilewati): ${ada}\nBulan kosong: ${kosong}\nBulan tidak dikenali / bukan tahun ${th}: ${salah}`);
-    if(!confirm(`Impor ${W.length} timeline baru?\nSudah punya timeline (dilewati): ${ada}\nBulan kosong: ${kosong}\nBulan tidak dikenali: ${salah}\n\nSetelah tersimpan, timeline hanya dapat digeser di dalam triwulan yang sama.`))return;
+    if(!W.length)return alert(`Tidak ada timeline baru yang diimpor.\nSudah punya timeline (dilewati): ${ada}\nBulan kosong: ${kosong}\nBulan tidak dikenali / bukan tahun ${th}: ${salah}\nBaris tidak cocok dengan data aplikasi: ${tak}`);
+    if(!confirm(`Impor ${W.length} timeline baru?\nSudah punya timeline (dilewati): ${ada}\nBulan kosong: ${kosong}\nBulan tidak dikenali: ${salah}\nBaris tidak cocok dengan data aplikasi: ${tak}\n\nSetelah tersimpan, timeline hanya dapat digeser di dalam triwulan yang sama.`))return;
     for(let i=0;i<W.length;i+=400){const b=writeBatch(db);
       W.slice(i,i+400).forEach(([r,ym])=>b.set(doc(db,'timeline',r.id),{sat:r.sat,kode:r.kode,u:r.u,bln:ym,bln0:ym,log:[],by:user.email,ts:serverTimestamp()}));
       await b.commit()}
