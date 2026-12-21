@@ -81,7 +81,8 @@ A.login=async()=>{try{await signInWithEmailAndPassword(auth,toEmail($('em').valu
 const NAVG={ring:'Pantau',lap:'Pantau',keg:'Pantau',tl:'Pantau',out:'Pantau',trx:'Transaksi',apv:'Transaksi',spby:'Transaksi',mtd:'Transaksi',imp:'Data',rev:'Data',pjk:'Alat',alat:'Alat'};
 const NAVS={ring:'Anggaran',lap:'Laporan',keg:'Kegiatan',tl:'Timeline',out:'Output',trx:'Transaksi',apv:'Setujui',spby:'SPBY',mtd:'Bayar',imp:'Impor',rev:'Riwayat',pjk:'Pajak',alat:'Alat'};
 const NAVI={ring:'M3 21h18M6 17v-6M11 17V7M16 17v-4M21 17V4',lap:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',keg:'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',tl:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',out:'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8',trx:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',apv:'M4 12l5 5L20 6',spby:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',mtd:'M3 6h18v12H3zM3 10h18M7 15h3',imp:'M12 3v11M8 10l4 4 4-4M4 17v4h16v-4',rev:'M4 12a8 8 0 1 0 3-6L4 9M4 4v5h5M12 8v5l3 2',pjk:'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1',alat:'M4 8h16v12H4zM9 8V4h6v4M4 13h16'};
-const ico=k=>`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAVI[k]}"/></svg>`;
+const NAVC={ring:'#3b82f6',lap:'#8b5cf6',keg:'#0d9488',tl:'#ea580c',out:'#e11d48',trx:'#d97706',apv:'#16a34a',spby:'#db2777',mtd:'#0891b2',imp:'#6366f1',rev:'#c026d3',pjk:'#059669',alat:'#ca8a04'};
+const ico=k=>`<svg class="ni" style="--c:${NAVC[k]}" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAVI[k]}"/></svg>`;
 
 function draw(){
   if(!user)return;

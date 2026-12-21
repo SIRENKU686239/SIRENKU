@@ -270,3 +270,8 @@ input,select,.ms>summary{padding:6px 10px;border-radius:10px;font-size:13.5px}
 /* Tabel rincian: muat tanpa terpotong */
 #tbl th{white-space:normal}
 #tbl td.code{overflow-wrap:anywhere;font-size:11px}
+
+/* Ikon menu berwarna */
+.nav .ni,.nav .tab.on .ni{width:30px;height:30px;padding:6px;border-radius:10px;background:var(--c);color:#fff;stroke-width:2;box-shadow:0 3px 10px color-mix(in srgb,var(--c) 45%,transparent);transition:transform .18s}
+.nav .tab:hover .ni{transform:scale(1.12) rotate(-6deg)}
+.nav .tab.on .ni{transform:scale(1.08);outline:2px solid var(--gd);outline-offset:1px}
