@@ -87,6 +87,22 @@ service cloud.firestore {
       allow write: if isBendahara();
     }
 
+    // Timeline kegiatan (bulan pelaksanaan): ditetapkan/diubah akun Monev.
+    // Perubahan hanya boleh di dalam triwulan yang sama dengan bulan awal (bln0) dan tahun yang sama.
+    function qTl(b)  { return b.matches('^[0-9]{4}-0[123]$') ? 1 : (b.matches('^[0-9]{4}-0[456]$') ? 2 : (b.matches('^[0-9]{4}-0[789]$') ? 3 : 4)); }
+    function blnOk(b) { return b is string && b.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'); }
+    match /timeline/{id} {
+      allow read: if request.auth != null;
+      allow create: if isMonev() && blnOk(request.resource.data.get('bln', ''))
+        && request.resource.data.bln == request.resource.data.get('bln0', '');
+      allow update: if isMonev()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bln', 'log', 'by', 'ts'])
+        && blnOk(request.resource.data.bln)
+        && request.resource.data.bln.split('-')[0] == resource.data.bln0.split('-')[0]
+        && qTl(request.resource.data.bln) == qTl(resource.data.bln0);
+      allow delete: if isSuperadmin();
+    }
+
     // Capaian output kegiatan (target & realisasi volume per RO): diisi akun Monev.
     match /output/{id} {
       allow read: if isMonev() || isSuperadmin() || isBendahara();
