@@ -15,7 +15,8 @@ export const akun = {
   superadmin: "provinsikepriperencanaan@gmail.com",  // akun lama, kata sandi tetap sama
   bendahara: "bendahara@sirenku.app",
   pengaju: "pengaju@sirenku.app",  // akun bersama untuk pengaju (hanya 1 orang pada satu waktu)
-  catatspby: "catatspby@sirenku.app" // akun Catat SPBY (mengisi No. SPP)
+  catatspby: "catatspby@sirenku.app", // akun Catat SPBY (mengisi No. SPP)
+  monev: "monev@sirenku.app" // akun Monev (cek pelaksanaan kegiatan & output kegiatan)
 };
 
 // Hak akses (mengacu ke akun di atas; harus sama dengan firestore.rules)
@@ -32,6 +33,9 @@ export const pengaju = { emails: [akun.pengaju] };
 
 // Akun Catat SPBY: mengisi No. SPP agar transaksi yang disetujui sah masuk realisasi.
 export const catatspby = { emails: [akun.catatspby] };
+
+// Akun Monev: melihat rekap pelaksanaan kegiatan dan memantau output kegiatan (hanya membaca anggaran; hanya mengisi capaian output).
+export const monev = { emails: [akun.monev] };
 
 // Penyimpanan data dukung (SPJ, undangan, dll.) ke Google Drive lewat Google Apps Script. Lihat drive-upload.gs.
 // Isi url dengan alamat web app hasil Deploy (berakhiran /exec).

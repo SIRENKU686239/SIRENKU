@@ -8,7 +8,8 @@ service cloud.firestore {
     function isPengaju()    { return request.auth != null && request.auth.token.email in ['pengaju@sirenku.app']; }
 
     function isSpby()       { return request.auth != null && request.auth.token.email in ['catatspby@sirenku.app']; }
-    function isUmum()       { return request.auth != null && !isPengaju() && !isSpby(); }
+    function isMonev()      { return request.auth != null && request.auth.token.email in ['monev@sirenku.app']; }
+    function isUmum()       { return request.auth != null && !isPengaju() && !isSpby() && !isMonev(); }
     function statusLama()   { return resource.data.get('st', 'approved'); }
     function statusBaru()   { return request.resource.data.get('st', 'approved'); }
     function berubah()      { return request.resource.data.diff(resource.data).affectedKeys(); }
@@ -76,14 +77,21 @@ service cloud.firestore {
     }
 
     match /rev/{id} {
-      allow read: if request.auth != null && !isPengaju();
+      allow read: if request.auth != null && !isPengaju() && !isMonev();
       allow write: if isUmum();
     }
 
     // Saldo metode bayar: hanya bendahara yang mengisi.
     match /metode/{id} {
-      allow read: if request.auth != null && !isPengaju();
+      allow read: if request.auth != null && !isPengaju() && !isMonev();
       allow write: if isBendahara();
+    }
+
+    // Capaian output kegiatan (target & realisasi volume per RO): diisi akun Monev.
+    match /output/{id} {
+      allow read: if isMonev() || isSuperadmin() || isBendahara();
+      allow create, update: if isMonev();
+      allow delete: if isMonev();
     }
   }
 }
