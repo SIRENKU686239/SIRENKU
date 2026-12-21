@@ -266,3 +266,7 @@ input,select,.ms>summary{padding:6px 10px;border-radius:10px;font-size:13.5px}
   .nav .tab.on{box-shadow:inset 3px 0 0 var(--gd)}
   .nb{position:static;margin-left:auto}
 }
+
+/* Tabel rincian: muat tanpa terpotong */
+#tbl th{white-space:normal}
+#tbl td.code{overflow-wrap:anywhere;font-size:11px}

@@ -109,7 +109,7 @@ function vRing(){
   <div class="st s3 ${sisa<0?'neg':''}"><span class="ic">${sisa<0?'🚨':'🐷'}</span><div class="k">Sisa anggaran</div><div class="v ${sisa<0?'er':'ok'}">${rp(sisa)}</div></div>
   <div class="st s4"><span class="ic">📈</span><div class="k">Serapan</div><div class="v">${sp.toFixed(2)}%</div><div class="bar ${sp>100?'over':''}"><i style="width:${Math.min(100,sp)}%"></i></div></div></div>
   <div class="card"><h2>🔎 Filter anggaran</h2><div id="flt"></div></div>
-  <div class="card"><div class="top"><h2>📋 Rincian per item</h2><div class="f"><button class="btn" onclick="A.exAll(true)">⊞ Buka semua rincian</button><button class="btn" onclick="A.exAll(false)">⊟ Tutup semua</button><input id="q" placeholder="🔍 Cari kode / uraian / rincian…" value="${esc(q)}"></div></div><div class="sc" id="tbl"></div></div>`}
+  <div class="card" id="rinc" hidden><div class="top"><h2>📋 Rincian per item</h2><div class="f"><button class="btn" onclick="A.exAll(true)">⊞ Buka semua rincian</button><button class="btn" onclick="A.exAll(false)">⊟ Tutup semua</button><input id="q" placeholder="🔍 Cari kode / uraian / rincian…" value="${esc(q)}"></div></div><div class="sc" id="tbl"></div></div>`}
 const dl=n=>new Intl.NumberFormat('id-ID',{maximumFractionDigits:2}).format(n);
 let ex=new Map();
 const hasD=i=>(i.d||[]).length>0;
@@ -167,7 +167,7 @@ function drawFlt(){const el=$('flt');if(!el)return;
   const nw=el.querySelector('.ms[open] .ml');if(nw)nw.scrollTop=sc;
   drawSum()}
 function drawSum(){const el=$('fsum');if(!el)return;
-  if(!filterOn()){el.innerHTML='<span class="mu">Pilih satu atau beberapa filter untuk melihat total pagu hasil filter.</span>';return}
+  if(!filterOn()){el.innerHTML='<span class="mu">Pilih satu atau beberapa filter untuk menampilkan total dan rincian per item.</span>';return}
   const rows=sel(),R=real(),dq=fd.trim(),P0=S.items.reduce((s,i)=>s+i.p,0);
   const P=rows.reduce((s,i)=>s+(dq?md(i).reduce((x,y)=>x+y.a,0):i.p),0),nd=dq?rows.reduce((s,i)=>s+md(i).length,0):0;
   let h=`<div><span class="k">Hasil filter</span><b>${rows.length} akun${dq?` · ${nd} rincian`:''}</b></div><div class="big"><span class="k">Total pagu terfilter</span><b>${rp(P)}</b><span class="mu">${pct(P,P0).toFixed(2)}% dari total pagu</span></div>`;
@@ -199,6 +199,7 @@ function detHtml(i,dd){
 function drawTbl(){
   if(isP()){const e=$('pkl_pf');if(e)e.innerHTML=pkList('pf');return}
   const R=real(),RP=realPj(),el=$('tbl');if(!el)return;$('q').oninput=e=>{q=e.target.value;drawSum();drawTbl()};
+  $('rinc').hidden=!filterOn();if(!filterOn())return;
   const ql=q.toLowerCase(),dq=fd.trim(),rows=sel();let TP=0,TR=0,TX=0;
   el.innerHTML=`<table><tr><th>Kode</th><th>Uraian</th><th class="r">Pagu${dq?' (terfilter)':''}</th><th class="r">Realisasi (tanpa pajak)</th><th class="r">Pajak</th><th class="r">Sisa</th><th class="r">%</th></tr>`+
   rows.map(i=>{const dd=md(i),pg=dq?dd.reduce((x,y)=>x+y.a,0):i.p,r=dq?sumKeys(i,dd,realD(i)):(R[i.k]||0),px=dq?sumKeys(i,dd,realD(i,pjk)):(RP[i.k]||0),s=pg-r,op=isOpen(i,ql);TP+=pg;TR+=r;TX+=px;
