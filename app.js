@@ -77,14 +77,22 @@ const toEmail=u=>{u=(u||'').trim().toLowerCase();return akun[u]||(u.includes('@'
 const nm=e=>{e=(e||'').toLowerCase();const r=Object.keys(akun).find(k=>akun[k].toLowerCase()===e);return r||(e.endsWith('@'+DOMAIN)?e.split('@')[0]:(e||'-'))};
 A.login=async()=>{try{await signInWithEmailAndPassword(auth,toEmail($('em').value),$('pw').value)}catch(e){login('Nama pengguna atau kata sandi salah.')}};
 
+// Menu: kelompok, label pendek (HP), dan ikon
+const NAVG={ring:'Pantau',lap:'Pantau',keg:'Pantau',tl:'Pantau',out:'Pantau',trx:'Transaksi',apv:'Transaksi',spby:'Transaksi',mtd:'Transaksi',imp:'Data',rev:'Data',pjk:'Alat',alat:'Alat'};
+const NAVS={ring:'Anggaran',lap:'Laporan',keg:'Kegiatan',tl:'Timeline',out:'Output',trx:'Transaksi',apv:'Setujui',spby:'SPBY',mtd:'Bayar',imp:'Impor',rev:'Riwayat',pjk:'Pajak',alat:'Alat'};
+const NAVI={ring:'M3 21h18M6 17v-6M11 17V7M16 17v-4M21 17V4',lap:'M6 3h9l4 4v14H6zM9 12h7M9 16h7',keg:'M9 6h11M9 12h11M9 18h11M4 6h1M4 12h1M4 18h1',tl:'M4 5h16v16H4zM4 10h16M8 3v4M16 3v4',out:'M12 3a9 9 0 1 0 9 9M12 8a4 4 0 1 0 4 4M12 12l8-8',trx:'M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6',apv:'M4 12l5 5L20 6',spby:'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',mtd:'M3 6h18v12H3zM3 10h18M7 15h3',imp:'M12 3v11M8 10l4 4 4-4M4 17v4h16v-4',rev:'M4 12a8 8 0 1 0 3-6L4 9M4 4v5h5M12 8v5l3 2',pjk:'M6 3h12v18H6zM9 7h6M9 12h1M14 12h1M9 16h1M14 16h1',alat:'M4 8h16v12H4zM9 8V4h6v4M4 13h16'};
+const ico=k=>`<svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="${NAVI[k]}"/></svg>`;
+
 function draw(){
   if(!user)return;
   let T=isP()?[['trx','Ajukan Transaksi','📝'],['pjk','Kalkulator Pajak','🧮'],['alat','Alat Bantu','🧰']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:isM()?[['lap','Rekap Laporan','📑'],['keg','Rekap Pelaksanaan Kegiatan','📋'],['tl','Timeline Kegiatan','🗓️'],['out','Monitoring Output','🎯']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isSA())T.splice(1,0,['lap','Rekap Laporan','📑']);if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
   $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
   ${isP()?'':`<label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>`}
   ${installBtn()}<span class="usr">👤 ${esc(nm(user.email))}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
-  <nav class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')"><span class="ti">${t[2]}</span>${t[1]}${(t[0]==='apv'||t[0]==='spby'||t[0]==='tl')&&tabBadge()?` <span class="chip">${tabBadge()}</span>`:''}</button>`).join('')}</nav>
-  ${banner()}${tlBanner()}<div id="main">${{ring:vRing,lap:vLap,keg:vKeg,tl:vTl,out:vOut,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk,alat:vAlat}[tab]()}</div>`;
+  <nav class="nav" aria-label="Menu utama">${T.map((t,i)=>{const g=NAVG[t[0]],n=(t[0]==='apv'||t[0]==='spby'||t[0]==='tl')?tabBadge():0;return `${i===0||g!==NAVG[T[i-1][0]]?`<span class="ng">${g}</span>`:''}<button class="tab ${tab===t[0]?'on':''}" title="${t[1]}" ${tab===t[0]?'aria-current="page"':''} onclick="A.go('${t[0]}')">${ico(t[0])}<span class="tl1">${t[1]}</span><span class="tl2">${NAVS[t[0]]}</span>${n?`<b class="nb">${n}</b>`:''}</button>`}).join('')}</nav>
+  <div class="pg">
+  ${banner()}${tlBanner()}<div id="main">${{ring:vRing,lap:vLap,keg:vKeg,tl:vTl,out:vOut,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk,alat:vAlat}[tab]()}</div></div>`;
+  {const n=document.querySelector('.nav'),o=n&&n.querySelector('.on');if(o)n.scrollLeft=o.offsetLeft-(n.clientWidth-o.offsetWidth)/2}
   if($('cut'))$('cut').onchange=e=>{cut=e.target.value||cut;draw()};
   if(tab==='ring'){drawFlt();drawTbl()}
   else if(isP()&&tab==='trx'&&PF.jt&&$('flt')){drawFlt()}
