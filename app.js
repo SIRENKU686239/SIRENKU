@@ -11,16 +11,35 @@ const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 const S={items:[],trx:[],rev:[],metode:[],output:[],timeline:[]};
 let tab='ring',pre=null,q='',cut=new Date().toISOString().slice(0,10),user=null,unsub=[],cutInit=false;
 const $=id=>document.getElementById(id);
+// ===== Tahun anggaran (TA) =====
+// Data yang sudah ada (tanpa penanda tahun) = TA_AWAL dan ID dokumennya tidak berubah. Tahun lain memakai awalan, mis. "2028_".
+// Revisi DIPA: pilih TA-nya lalu impor ulang; pagu TA itu diperbarui, transaksi tetap.
+const TA_AWAL='2027';
+let thPilih='',allItems=[];
+const thNow=()=>String(new Date().getFullYear());
+const itemTA=i=>String(i.ta||TA_AWAL);
+const taData=()=>[...new Set(allItems.map(itemTA))].sort();
+// Bawaan: tahun terbaru yang sudah punya pagu dan tidak melewati tahun berjalan.
+const TA=()=>thPilih||taData().filter(y=>y<=thNow()).pop()||taData()[0]||thNow();
+const taList=()=>{const l=[...new Set([TA_AWAL,...taData()])].sort();return [String(+l[l.length-1]+1),...l.reverse()]};
+const taPfx=()=>TA()===TA_AWAL?'':TA()+'_';
+// Transaksi bertanggal sebelum TA_AWAL (dicatat sebelum tahun anggarannya mulai) tetap dihitung di TA_AWAL.
+const inTA=t=>{const y=String(t.d||'').slice(0,4);return TA()===TA_AWAL?y<=TA_AWAL:y===TA()};
 const rp=n=>'Rp '+new Intl.NumberFormat('id-ID').format(Math.round(n||0));
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const pct=(a,b)=>b>0?a/b*100:0;
 const kid=k=>k.replace(/\//g,'_');
+// Tanggal realisasi selalu berada di dalam TA yang dipilih.
+function setCut(){const y=TA(),td=new Date().toISOString().slice(0,10);
+  if(y<thNow()){cut=y+'-12-31';return}
+  cut=S.trx.reduce((m,t)=>inTA(t)&&t.d>m?t.d:m,y===thNow()?td:y+'-01-01')}
+function applyTA(){S.items=allItems.filter(i=>itemTA(i)===TA()).sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}))}
 // Masuk realisasi: sudah disahkan, atau sudah disetujui bendahara dan No. SPBY-nya terisi.
 const inReal=t=>stOf(t)==='approved'||(stOf(t)==='spby'&&!!t.noSpby);
-const real=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
+const real=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
 // Pajak (PPN + PPh) per transaksi. Field 'a' tetap = nilai transaksi TANPA pajak.
 const pjk=t=>(+t.ppn||0)+(+t.pph||0);
-const realPj=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+pjk(t)});return m};
+const realPj=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+pjk(t)});return m};
 const taxTxt=t=>pjk(t)?`<br><span class="mu" style="font-size:11.5px">PPN ${rp(t.ppn)} · PPh ${rp(t.pph)}</span>`:'';
 window.A={};
 const vAlat=alatInit({A,hitung,absen:CFG.absen||[]});
@@ -56,15 +75,15 @@ async function releaseSession(){stopSession();try{await runTransaction(db,async 
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)act()});
 
 onAuthStateChanged(auth,async u=>{
-  stopSession();user=u;cutInit=false;unsub.forEach(f=>f());unsub=[];
+  stopSession();user=u;cutInit=false;thPilih='';allItems=[];S.items=[];unsub.forEach(f=>f());unsub=[];
   if(!u){const m=lmsg;lmsg='';return login(m)}
   if(isP()){tab='trx';
     const r=await claimSession();
     if(!r.ok){lmsg=r.err?'Gagal memeriksa sesi: '+r.err:`Akun pengaju sedang dipakai${r.who?' oleh '+r.who:''} sejak ${hhmm(r.since)}. Silakan coba lagi setelah pengguna tersebut keluar atau tidak aktif 2 menit.`;user=null;return signOut(auth)}
     startSession()}
   const watch=(name,ord)=>unsub.push(onSnapshot(query(collection(db,name),...(ord?[orderBy(ord,'desc')]:[])),
-    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='trx'&&!cutInit){cutInit=true;const mx=S.trx.reduce((m,t)=>t.d>m?t.d:m,'');if(mx>cut)cut=mx}
-      if(name==='items')S.items.sort((a,b)=>a.k.localeCompare(b.k,'id',{numeric:true}));draw()},
+    s=>{S[name]=s.docs.map(d=>({id:d.id,...d.data()}));if(name==='items'){allItems=S.items;const lama=cut.slice(0,4);applyTA();if(lama!==TA())setCut()}
+      if(name==='trx'&&!cutInit){cutInit=true;setCut()}draw()},
     e=>alert('Gagal membaca '+name+': '+e.message)));
   watch('items');watch('trx');watch('timeline');if(!isP()&&!isM())watch('metode');if(!isP()&&!isC()&&!isM())watch('rev','ts');if(isM()){watch('output');tab='keg'}if(isC())tab='spby';draw();
 });
@@ -81,15 +100,18 @@ function draw(){
   if(!user)return;
   let T=isP()?[['trx','Ajukan Transaksi','📝'],['pjk','Kalkulator Pajak','🧮'],['alat','Alat Bantu','🧰']]:isC()?[['spby','Catat SPBY','🖊️'],['ring','Rekap Anggaran','🏛️']]:isM()?[['keg','Rekap Pelaksanaan Kegiatan','📋'],['tl','Timeline Kegiatan','🗓️'],['out','Monitoring Output','🎯']]:[['ring','Rekap Anggaran','🏛️'],['trx','Transaksi','🧾'],['apv','Persetujuan','✅'],['mtd','Metode Bayar','💳'],['imp','Impor RAB / FA Detail','📥'],['rev','Riwayat Revisi','🕘']];if(isB())T=T.filter(t=>t[0]!=='imp'&&t[0]!=='rev');if(!T.some(t=>t[0]===tab))tab=T[0][0];
   $('app').innerHTML=`<header class="hero"><div class="brand"><img src="icon-192.png" alt=""><div><h1>SIRENKU</h1><p>Monitoring Anggaran</p></div></div><div class="hf">
-  ${isP()?'':`<label>📅 Realisasi s.d. tanggal<input type="date" id="cut" value="${cut}"></label>`}
+  ${isP()?'':`<label>🗂️ Tahun anggaran<select id="thn" onchange="A.thn(this.value)">${taList().map(y=>`<option value="${y}" style="color:#14213d" ${TA()===y?'selected':''}>TA ${y}</option>`).join('')}</select></label>
+  <label>📅 Realisasi s.d. tanggal<input type="date" id="cut" min="${TA()}-01-01" max="${TA()}-12-31" value="${cut}"></label>`}
   ${installBtn()}<span class="usr">👤 ${esc(nm(user.email))}</span><button class="btn" onclick="A.out()">Keluar</button></div></header>
   <nav class="tabs">${T.map(t=>`<button class="tab ${tab===t[0]?'on':''}" onclick="A.go('${t[0]}')"><span class="ti">${t[2]}</span>${t[1]}${(t[0]==='apv'||t[0]==='spby'||t[0]==='tl')&&tabBadge()?` <span class="chip">${tabBadge()}</span>`:''}</button>`).join('')}</nav>
   ${banner()}${tlBanner()}<div id="main">${{ring:vRing,keg:vKeg,tl:vTl,out:vOut,trx:vTrx,apv:vApv,spby:vSpby,mtd:vMtd,imp:vImp,rev:vRev,pjk:vPjk,alat:vAlat}[tab]()}</div>`;
-  if($('cut'))$('cut').onchange=e=>{cut=e.target.value||cut;draw()};
+  if($('cut'))$('cut').onchange=e=>{const v=e.target.value;if(v.startsWith(TA()+'-'))cut=v;draw()};
   if(tab==='ring'){drawFlt();drawTbl()}
   else if(isP()&&tab==='trx'&&PF.jt&&$('flt')){drawFlt()}
 }
-A.go=t=>{tab=t;ed=null;draw()};A.out=async()=>{if(isP())await releaseSession();signOut(auth)};
+A.go=t=>{tab=t;ed=null;draw()};
+A.thn=y=>{thPilih=y;applyTA();setCut();LV.forEach(([lv])=>F[lv]=[]);fd='';q='';openLv=null;ex=new Map();pre=null;tp=null;ed=null;
+  [KF,OF,TF].forEach(f=>Object.keys(f).forEach(k=>f[k]=''));closeM();draw()};A.out=async()=>{if(isP())await releaseSession();signOut(auth)};
 
 function vRing(){
   const R=real(),P=S.items.reduce((s,i)=>s+i.p,0),T=S.items.reduce((s,i)=>s+(R[i.k]||0),0);
@@ -204,7 +226,7 @@ function drawTbl(){
 const dkeys=i=>{const n={};return (i.d||[]).map(x=>{const k=[x.g||'',x.u,x.r||''].join('|');n[k]=(n[k]||0)+1;return n[k]>1?k+'#'+n[k]:k})};
 const dlabel=x=>(x.g?x.g+' › ':'')+x.u+(x.r?' ['+x.r+']':'');
 // Realisasi per rincian; transaksi tanpa rincian (atau rinciannya sudah tidak ada) masuk kunci ''.
-function realD(i,val=t=>t.a){const K=new Set(dkeys(i)),m={};S.trx.forEach(t=>{if(t.k===i.k&&t.d<=cut&&inReal(t)){const x=K.has(t.rk)?t.rk:'';m[x]=(m[x]||0)+val(t)}});return m}
+function realD(i,val=t=>t.a){const K=new Set(dkeys(i)),m={};S.trx.forEach(t=>{if(t.k===i.k&&inTA(t)&&t.d<=cut&&inReal(t)){const x=K.has(t.rk)?t.rk:'';m[x]=(m[x]||0)+val(t)}});return m}
 const sumKeys=(i,dd,m)=>{const K=dkeys(i);return dd.reduce((s,x)=>s+(m[K[i.d.indexOf(x)]]||0),0)};
 const rinc=t=>{const i=S.items.find(x=>x.k===t.k);if(!i||!hasD(i))return t.ru||'';const n=dkeys(i).indexOf(t.rk);return n<0?'':dlabel(i.d[n])};
 const rincHtml=t=>{const i=S.items.find(x=>x.k===t.k),r=rinc(t);return r?`<br><span style="font-size:12.5px">↳ ${esc(r)}</span>`:(i&&hasD(i)?'<br><span class="wr" style="font-size:12px">⚠ rincian belanja belum dipilih</span>':'')};
@@ -951,7 +973,7 @@ function mergePre(ps){
 const lsig=L=>L?['sk','pg','kg','kr','ro','kp','sb','ak'].map(x=>L[x]||'').join('|'):'';
 const dsig=d=>(d||[]).map(x=>[x.u,x.r||'',x.v??'',x.s||'',x.h,x.a,x.g||''].join('|')).join('\n');
 function vImp(){
-  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF)</h2><p class="mu">Versi aplikasi: v11 (multi-satker: kunci item diawali kode unit kerja, filter per satker, impor beberapa PDF sekaligus)</p>
+  let h=`<div class="card"><h2>📥 Impor file RAB / FA Detail 16 segmen SAKTI (Excel atau PDF) <span class="chip">ke TA ${TA()}</span></h2><p class="wr">Pagu akan disimpan ke <b>TA ${TA()}</b>. Untuk tahun lain, ganti pilihan Tahun anggaran di bagian atas <b>sebelum</b> memilih berkas.</p><p class="mu">Versi aplikasi: v11 (multi-satker: kunci item diawali kode unit kerja, filter per satker, impor beberapa PDF sekaligus)</p>
   <p class="mu">PDF “Rincian Kertas Kerja Satker” (DIPA) dikenali otomatis: kunci item = program.RO.komponen.subkomponen.akun, mis. 115.01.WA.6849.EBA.994.001.A.511111, pagu = jumlah biaya per akun. PDF harus berisi teks (bukan hasil scan); cek pratinjau sebelum menerapkan. Kolom sebelum “Pagu” dipakai sebagai kunci item, kolom “Uraian” sebagai nama. Item yang sama diperbarui pagunya, item baru ditambahkan, dan setiap perubahan dicatat di Riwayat Revisi. Transaksi realisasi tidak terhapus.</p>
   <input type="file" id="fi" accept=".xlsx,.xls,.csv,.pdf" multiple> <span class="mu">Boleh memilih beberapa PDF satker sekaligus.</span></div>`;
   if(pre){
@@ -971,21 +993,23 @@ A.cancel=()=>{pre=null;draw()};
 A.apply=async()=>{
   const old=new Map(S.items.map(i=>[i.k,i])),ch=[],ops=[],nk=new Set(pre.items.map(i=>i.k)),mv=[];
   // transaksi berkode lama (tanpa prefix program) dipindah ke kode baru bila cocok tepat satu item
-  S.trx.forEach(t=>{if(nk.has(t.k))return;const o0=old.get(t.k),s0=o0?itemSat(o0):'',c=pre.items.filter(i=>i.k.endsWith('.'+t.k)&&(!s0||i.k.startsWith(s0+'.')));if(c.length===1)mv.push({id:t.id,k:c[0].k})});
+  S.trx.forEach(t=>{if(!inTA(t)||nk.has(t.k))return;const o0=old.get(t.k),s0=o0?itemSat(o0):'',c=pre.items.filter(i=>i.k.endsWith('.'+t.k)&&(!s0||i.k.startsWith(s0+'.')));if(c.length===1)mv.push({id:t.id,k:c[0].k})});
   const mvi=new Set(mv.map(m=>m.id));
   pre.items.forEach(i=>{const o=old.get(i.k),nd=i.d!==undefined?i.d:((o&&o.d)||[]),nl=i.L!==undefined?i.L:((o&&o.L)||null);
     if(!o)ch.push({k:i.k,u:i.u,a:0,b:i.p});else if(o.p!==i.p)ch.push({k:i.k,u:o.u,a:o.p,b:i.p});
     if(!o||o.p!==i.p||o.u!==i.u||dsig(o.d)!==dsig(nd)||lsig(o.L)!==lsig(nl)){const x={k:i.k,u:i.u,p:i.p,d:nd};if(nl)x.L=nl;ops.push(x)}});
   if($('zero').checked){const ks=new Set(pre.items.map(i=>i.k));
-    const sats=pre.sat?[].concat(pre.sat):null,gone=S.items.filter(o=>!ks.has(o.k)&&(!sats||sats.includes(itemSat(o)))),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>gk.has(t.k)&&!mvi.has(t.id)).length;
+    const sats=pre.sat?[].concat(pre.sat):null,gone=S.items.filter(o=>!ks.has(o.k)&&(!sats||sats.includes(itemSat(o)))),gk=new Set(gone.map(o=>o.k)),nt=S.trx.filter(t=>inTA(t)&&gk.has(t.k)&&!mvi.has(t.id)).length;
     if(gone.length&&!confirm(gone.length+' item lama akan dihapus permanen.'+(nt?'\n⚠ '+nt+' transaksi realisasi terkait item itu akan kehilangan induk item (tetap tersimpan tapi tidak terhitung).':'')+'\nLanjutkan?'))return;
     gone.forEach(o=>{ch.push({k:o.k,u:o.u,a:o.p,b:0});ops.push({k:o.k,del:1})})}
+  if(!confirm('Terapkan pagu ini ke TAHUN ANGGARAN '+TA()+'?'))return;
+  const th=TA(),pf=taPfx();
   try{
     for(let i=0;i<ops.length;i+=400){const b=writeBatch(db);
-      ops.slice(i,i+400).forEach(x=>{const r=doc(db,'items',kid(x.k));x.del?b.delete(r):b.set(r,x)});await b.commit()}
+      ops.slice(i,i+400).forEach(x=>{const r=doc(db,'items',pf+kid(x.k));x.del?b.delete(r):b.set(r,{...x,ta:th})});await b.commit()}
     for(let i=0;i<mv.length;i+=400){const b=writeBatch(db);
       mv.slice(i,i+400).forEach(m=>b.update(doc(db,'trx',m.id),{k:m.k}));await b.commit()}
-    await addDoc(collection(db,'rev'),{f:pre.name,by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
+    await addDoc(collection(db,'rev'),{f:pre.name+' (TA '+th+')',by:user.email,ts:serverTimestamp(),total:ch.length,c:ch.slice(0,500)});
     pre=null;tab='ring';draw();
     if(mv.length)alert(mv.length+' transaksi realisasi dipindahkan ke kode item baru.')
   }catch(e){alert('Gagal menyimpan: '+e.message)}};
@@ -1022,13 +1046,13 @@ function kegAll(R0){
   S.items.forEach(i=>{
     const h=H(i),m=KRE.exec(i.k),id=h.id.sb||h.id.kp,key=itemSat(i)+'|'+(id||i.k);let e=M.get(key);
     if(!e){const L=i.L||{};
-      e={id:kid(key),sat:satNm(i),kode:m?[m[1].split('.')[2],m[2],m[3],m[4],m[5],m[6]].filter(Boolean).join('.'):i.k,u:(m&&(L.sb||L.kp))||i.u,p:0,r:0};M.set(key,e)}
+      e={id:taPfx()+kid(key),sat:satNm(i),kode:m?[m[1].split('.')[2],m[2],m[3],m[4],m[5],m[6]].filter(Boolean).join('.'):i.k,u:(m&&(L.sb||L.kp))||i.u,p:0,r:0};M.set(key,e)}
     e.p+=i.p;e.r+=R[i.k]||0});
   return [...M.values()].map(e=>({...e,sisa:e.p-e.r,st:stKeg(e)})).sort(byKode)}
 const kegRows=()=>kegAll().filter(r=>mPass(KF,r));
 function kegSum(L){return ST_KEG.map(s=>{const x=L.filter(r=>r.st===s);return {s,n:x.length,p:x.reduce((a,r)=>a+r.p,0),r:x.reduce((a,r)=>a+r.r,0)}})}
 function vKeg(){
-  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
+  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
   return mFilt(KF,'A.kf',kegAll(),ST_KEG)+'<div id="kegRes">'+kegBody()+'</div>'}
 function kegBody(){
   const L=kegRows(),sm=kegSum(L),P=L.reduce((a,r)=>a+r.p,0),T=L.reduce((a,r)=>a+r.r,0),ic=['✅','⚠️','⏳'];
@@ -1065,14 +1089,14 @@ function outAll(){
   S.items.forEach(i=>{
     const h=H(i),m=KRE.exec(i.k);if(!m||!h.id.ro)return;
     const key=itemSat(i)+'_'+h.id.ro;let e=M.get(key);
-    if(!e){const L=i.L||{},o=O.get(kid(key))||{};
-      e={id:kid(key),sat:satNm(i),kode:m[1].split('.')[2]+'.'+h.cd.ro,u:L.ro||L.kr||i.u,kro:L.kr||'',p:0,r:0,tv:o.tv??'',sn:o.sn||'',rv:o.rv??'',ket:o.ket||''};M.set(key,e)}
+    if(!e){const L=i.L||{},o=O.get(taPfx()+kid(key))||{};
+      e={id:taPfx()+kid(key),sat:satNm(i),kode:m[1].split('.')[2]+'.'+h.cd.ro,u:L.ro||L.kr||i.u,kro:L.kr||'',p:0,r:0,tv:o.tv??'',sn:o.sn||'',rv:o.rv??'',ket:o.ket||''};M.set(key,e)}
     e.p+=i.p;e.r+=R[i.k]||0});
   return [...M.values()].map(e=>{const tv=+e.tv||0,rv=+e.rv||0,cp=tv>0?rv/tv*100:null,sp=pct(e.r,e.p);
     return {...e,tv,rv,cp,sp,st:tv<=0?ST_OUT[3]:rv>=tv?ST_OUT[0]:rv>0?ST_OUT[1]:ST_OUT[2],gap:cp!==null&&sp-cp>10}}).sort(byKode)}
 const outRows=()=>outAll().filter(r=>mPass(OF,r));
 function vOut(){
-  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
+  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
   return mFilt(OF,'A.of',outAll(),ST_OUT)+'<div id="outRes">'+outBody()+'</div>'}
 function outBody(){
   const L=outRows(),ic=['✅','🔄','⏳','📝'];
@@ -1151,15 +1175,17 @@ function parseBln(v,th){
   if(/^\d{1,2}$/.test(v))return +v>=1&&+v<=12?th+'-'+pad2(+v):'';
   const k=MON[v.slice(0,3)];return k?th+'-'+pad2(k):''}
 // TL-PURE-END
-const TA=()=>today().slice(0,4);
 const TF={s:'',tw:'',st:'',q:''},TWS=['Triwulan I','Triwulan II','Triwulan III','Triwulan IV'];
 const twTxt=r=>qOf(r.tl)===qOf(r.tl2)?TWS[qOf(r.tl)-1]:TWS[qOf(r.tl)-1]+' – '+TWS[qOf(r.tl2)-1].replace('Triwulan ','');
 const fmtLog=v=>/^\d{4}-\d{2}$/.test(v||'')?blnTxt2(v):String(v||'');
-const realNow=()=>{const m={};S.trx.forEach(t=>{if(inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
+const realNow=()=>{const m={};S.trx.forEach(t=>{if(inTA(t)&&inReal(t))m[t.k]=(m[t.k]||0)+t.a});return m};
 function tlAll(){
   const T=new Map(S.timeline.map(x=>[x.id,x]));
-  return kegAll(realNow()).map(r=>{const o=T.get(r.id)||{},tl=o.bln||'',tl2=tl?(o.bln2||tl):'',
-    x={...r,tl,tl2,bln0:o.bln0||tl,bln02:o.bln02||o.bln0||tl,log:o.log||[]};x.lv=tlLevel(x);return x})}
+  const th=TA(),ke=v=>v?th+v.slice(4):v;
+  return kegAll(realNow()).map(r=>{let id=r.id,o=T.get(id)||{},lama=false;
+    if(o.bln0&&o.bln0.slice(0,4)!==th){id=r.id+'_'+th;const n=T.get(id);if(n)o=n;else{lama=true;o={...o,bln:ke(o.bln),bln2:ke(o.bln2),bln0:ke(o.bln0),bln02:ke(o.bln02)}}}
+    const tl=o.bln||'',tl2=tl?(o.bln2||tl):'',
+    x={...r,id,lama,tl,tl2,bln0:o.bln0||tl,bln02:o.bln02||o.bln0||tl,log:o.log||[]};x.lv=tlLevel(x);return x})}
 const tlAlerts=()=>S.timeline.length?tlAll().filter(r=>r.lv===TL_ST[0]||r.lv===TL_ST[1]).sort((a,b)=>(a.lv===b.lv?0:a.lv===TL_ST[0]?-1:1)||a.tl2.localeCompare(b.tl2)||byKode(a,b)):[];
 
 // Banner peringatan (semua peran kecuali Catat SPBY)
@@ -1180,7 +1206,7 @@ const tlPass=r=>(!TF.s||r.sat===TF.s)&&(!TF.tw||(r.tl&&(i=>qOf(r.tl)<=i&&i<=qOf(
   &&(!TF.st||(TF.st==='Perlu tindakan'?(r.lv===TL_ST[0]||r.lv===TL_ST[1]):r.lv===TF.st))
   &&(!TF.q||(r.kode+' '+r.u).toLowerCase().includes(TF.q.trim().toLowerCase()));
 function vTl(){
-  if(!S.items.length)return '<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>';
+  if(!S.items.length)return `<div class="card empty"><div class="big">🐷</div><h2 style="justify-content:center">Data anggaran TA ${TA()} belum ada</h2><p class="mu">Minta superadmin mengimpor RAB / FA Detail SAKTI.</p></div>`;
   const sats=[...new Set(kegAll().map(r=>r.sat))].sort((a,b)=>a.localeCompare(b,'id'));
   return `<div class="card"><div class="top"><h2>🗓️ Timeline Kegiatan TA ${TA()}</h2><div class="f"><button class="btn p" onclick="A.tlX()">⬇️ Unduh Excel</button><label class="btn">📥 Impor timeline<input type="file" accept=".xlsx,.xls,.csv" hidden onchange="A.tlImp(this.files[0]);this.value=''"></label></div></div>
   <p class="mu sm" style="margin:0">Timeline berupa <b>rentang bulan</b> (mulai s.d. selesai; boleh satu bulan atau lebih) sesuai rencana satker. Bisa massal: unduh Excel, isi kolom <b>Bulan Mulai</b> dan <b>Bulan Selesai</b>, lalu impor (hanya mengisi kegiatan yang belum punya timeline). Setelah ditetapkan, timeline <b>hanya dapat digeser di dalam triwulan</b> rentang awalnya, mengingat dampaknya pada RPD, realisasi triwulan, dan nilai IKPA. Peringatan muncul saat tinggal ${BATAS_HARI} hari sebelum <b>bulan selesai</b> berakhir, atau bulan selesai terlewat, dan kegiatan belum dilaksanakan (realisasi Rp0).</p></div>
@@ -1234,7 +1260,8 @@ A.tlMvSv=async id=>{if(!isM())return;const r=tlRow(id);if(!r||!r.tl)return;
   if(!mvOk(r,a,b))return alert(`Perubahan tidak diizinkan. Rentang harus berbeda dari yang sekarang, berada di dalam ${blnTxt2(winStart(r))} s.d. ${blnTxt2(winEnd(r))}, bulan mulai tidak setelah bulan selesai, dan bulan selesai bukan bulan yang sudah lewat.`);
   if(!al||!oleh)return alert('Isi alasan perubahan dan pihak yang menginformasikan.');
   $('tlb').disabled=true;
-  try{await updateDoc(doc(db,'timeline',id),{bln:a,bln2:b,log:[...r.log,{dari:rngOf(r.tl,r.tl2),ke:rngOf(a,b),al,oleh,by:user.email,t:Date.now()}],by:user.email,ts:serverTimestamp()});closeM()}
+  try{if(r.lama)await setDoc(doc(db,'timeline',id),{sat:r.sat,kode:r.kode,u:r.u,bln:r.bln0,bln2:r.bln02,bln0:r.bln0,bln02:r.bln02,log:r.log,by:user.email,ts:serverTimestamp()});
+    await updateDoc(doc(db,'timeline',id),{bln:a,bln2:b,log:[...r.log,{dari:rngOf(r.tl,r.tl2),ke:rngOf(a,b),al,oleh,by:user.email,t:Date.now()}],by:user.email,ts:serverTimestamp()});closeM()}
   catch(e){$('tlb').disabled=false;alert('Gagal menyimpan: '+e.message)}};
 A.tlHist=id=>{const r=tlRow(id);if(!r)return;
   modal(`<h2>📜 Riwayat timeline</h2><p class="mu sm" style="margin:0 0 8px">${esc(r.u)}<br>Rentang awal: <b>${rngOf(r.bln0,r.bln02)}</b></p><div style="max-height:50vh;overflow:auto">`+
