@@ -1,5 +1,7 @@
 // Menu "Alat Bantu" (akun pengaju): template dokumen siap cetak.
-// Modul ini murni UI: isi formulir -> tombol Cetak membuka jendela A4 berisi dokumen yang sudah terisi (blank bila dikosongkan).
+// Nomor checklist & kuitansi diambil otomatis dari nomor.js saat dicetak.
+// Isi formulir -> tombol Cetak membuka jendela A4 berisi dokumen yang sudah terisi (blank bila dikosongkan).
+import { KODE } from './nomor.js';
 const BLN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const idr = n => new Intl.NumberFormat('id-ID').format(Math.round(n || 0));
@@ -53,9 +55,14 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:4p
 .sp{height:62px;display:flex;align-items:center;justify-content:center}.mt{display:inline-block;border:1px dashed #000;padding:6px 10px;font-size:9pt}.bx{display:inline-block;width:11px;height:11px;border:1px solid #000;vertical-align:-1px}
 .pb{page-break-before:always}.kop{border-bottom:3px double #000;padding-bottom:6px;margin-bottom:10px}small{font-size:9pt}`;
 
-function cetak(judul, isi, land) {
+let jendela = null, nomor = null, sibuk = false, konfirmasi = '', REG = {};
+const bukaJendela = () => {
   const w = window.open('', '_blank');
-  if (!w) { alert('Jendela cetak diblokir peramban. Izinkan pop-up untuk situs ini, lalu coba lagi.'); return; }
+  if (!w) alert('Jendela cetak diblokir peramban. Izinkan pop-up untuk situs ini, lalu coba lagi.');
+  return w;
+};
+function cetak(judul, isi, land) {
+  const w = jendela;
   w.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="utf-8"><title>${esc(judul)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${CSS.replace('ORI', land ? 'landscape' : 'portrait')}</style></head><body>${isi}<script>onload=function(){setTimeout(function(){print()},400)}<\/script></body></html>`);
   w.document.close();
 }
@@ -68,7 +75,7 @@ const infoRow = (k, v) => `<tr><td>${k}</td><td>:</td><td>${v}</td></tr>`;
 function cetakChk() {
   const c = ST.chk, items = [...CHK[c.jenis], ...c.tambahan.split('\n').map(x => x.trim()).filter(Boolean)];
   const rows = items.map((x, i) => `<tr><td class="c">${i + 1}</td><td>${esc(x)}</td><td class="c"><span class="bx"></span></td><td class="c"><span class="bx"></span></td><td>&nbsp;</td></tr>`).join('');
-  cetak('Check list verifikasi', `<h3 class="c">LEMBAR CHECK LIST VERIFIKASI</h3><div class="c" style="margin-bottom:10px">Kelengkapan Dokumen Pertanggungjawaban (SPJ) — ${esc(JNM[c.jenis])}</div>
+  cetak('Check list verifikasi', `<h3 class="c">LEMBAR CHECK LIST VERIFIKASI</h3><div class="c"><b>Nomor: ${esc(c.no)}</b></div><div class="c" style="margin-bottom:10px">Kelengkapan Dokumen Pertanggungjawaban (SPJ) — ${esc(JNM[c.jenis])}</div>
   <table class="nb" style="margin-bottom:8px">${infoRow('Kegiatan / Keperluan', bl(c.kegiatan, 300))}${infoRow('Satuan Kerja', bl(c.satker, 300))}${infoRow('Tanggal Pengajuan', c.tgl ? esc(tgl(c.tgl)) : bl('', 200))}${infoRow('Nilai (tanpa pajak)', c.nilai ? 'Rp ' + idr(+c.nilai) : bl('', 200))}</table>
   <table><tr><th style="width:30px">No</th><th>Dokumen</th><th style="width:48px">Ada</th><th style="width:60px">Tidak Ada</th><th style="width:28%">Keterangan</th></tr>${rows}</table>
   <p style="margin:12px 0 4px"><b>Hasil verifikasi:</b></p><p style="margin:0"><span class="bx"></span> Lengkap, dapat diproses &nbsp;&nbsp;&nbsp; <span class="bx"></span> Belum lengkap, dikembalikan untuk dilengkapi</p>
@@ -136,15 +143,16 @@ function cetakRpt() {
 const DOCS = [['chk', '✅', 'Lembar Check list Verifikasi', 'Kelengkapan dokumen SPJ'], ['perj', '✈️', 'Kuitansi Perjalanan Dinas', 'Kuitansi + rincian biaya'], ['hon', '🎤', 'Kuitansi Honor Narasumber', 'PPh 21 dihitung otomatis'], ['rpt', '📋', 'Daftar Rapat / Kegiatan', 'Daftar hadir, registrasi, kamar hotel'], ['absen', '🔗', 'Link Absen Online', 'Tautan absensi kegiatan']];
 const inp = (g, k, l, o = {}) => `<label style="${o.full ? 'grid-column:1/-1' : ''}">${l}<input type="${o.t || 'text'}" ${o.t === 'number' ? 'min="0" inputmode="numeric"' : ''} value="${esc(ST[g][k])}" placeholder="${esc(o.ph || '')}" oninput="A.abs('${g}','${k}',this.value)"></label>`;
 const sel = (g, k, l, opts) => `<label>${l}<select onchange="A.abss('${g}','${k}',this.value)">${opts.map(([v, t]) => `<option value="${v}" ${ST[g][k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
-const btnCetak = '<div style="margin-top:12px"><button class="btn p" onclick="A.abprint()">🖨️ Cetak / simpan PDF</button> <span class="mu" style="font-size:12.5px">Kolom yang dikosongkan akan dicetak sebagai garis isian.</span></div>';
+const noBox = g => `<label>Nomor (otomatis)<input readonly value="${esc(ST[g].no || '')}" placeholder="Diberikan saat dicetak"></label>`;
+const btnCetak = '<div style="margin-top:12px"><button class="btn p" onclick="A.abprint()">🖨️ Cetak / simpan PDF</button> <button class="btn" onclick="A.abbaru()">📄 Dokumen baru</button> <span class="mu" style="font-size:12.5px">Kolom yang dikosongkan akan dicetak sebagai garis isian.</span></div>';
 
 function pgChk() {
-  return `<div class="abf">${sel('chk', 'jenis', 'Jenis dokumen', Object.entries(JNM))}${inp('chk', 'kegiatan', 'Kegiatan / keperluan')}${inp('chk', 'satker', 'Satuan kerja')}${inp('chk', 'tgl', 'Tanggal pengajuan', { t: 'date' })}${inp('chk', 'nilai', 'Nilai tanpa pajak (Rp)', { t: 'number' })}${inp('chk', 'pengaju', 'Nama pengaju')}
+  return `<div class="abf">${noBox('chk')}${sel('chk', 'jenis', 'Jenis dokumen', Object.entries(JNM))}${inp('chk', 'kegiatan', 'Kegiatan / keperluan')}${inp('chk', 'satker', 'Satuan kerja')}${inp('chk', 'tgl', 'Tanggal pengajuan', { t: 'date' })}${inp('chk', 'nilai', 'Nilai tanpa pajak (Rp)', { t: 'number' })}${inp('chk', 'pengaju', 'Nama pengaju')}
   <label style="grid-column:1/-1">Dokumen tambahan (satu per baris, opsional)<textarea rows="3" oninput="A.abs('chk','tambahan',this.value)">${esc(ST.chk.tambahan)}</textarea></label></div>${btnCetak}`;
 }
 function pgPerj() {
   const p = ST.perj;
-  return `<div class="abf"><h3>Kuitansi</h3>${inp('perj', 'no', 'Nomor kuitansi')}${inp('perj', 'ta', 'Tahun anggaran')}${inp('perj', 'akun', 'Mata anggaran / kode akun')}${inp('perj', 'dari', 'Sudah terima dari', { ph: 'Bendahara Pengeluaran' })}
+  return `<div class="abf"><h3>Kuitansi</h3>${noBox('perj')}${inp('perj', 'ta', 'Tahun anggaran')}${inp('perj', 'akun', 'Mata anggaran / kode akun')}${inp('perj', 'dari', 'Sudah terima dari', { ph: 'Bendahara Pengeluaran' })}
   <h3>Pelaksana &amp; perjalanan</h3>${inp('perj', 'nama', 'Nama pelaksana')}${inp('perj', 'nip', 'NIP')}${inp('perj', 'jab', 'Jabatan / golongan')}${inp('perj', 'maksud', 'Maksud perjalanan', { full: true })}${inp('perj', 'asal', 'Kota asal')}${inp('perj', 'tujuan', 'Kota tujuan')}${inp('perj', 'brkt', 'Tanggal berangkat', { t: 'date' })}${inp('perj', 'kmb', 'Tanggal kembali', { t: 'date' })}</div>
   <h3 style="margin:10px 0 6px;font-size:14px">Rincian biaya</h3><div class="sc"><table class="tt"><tr><th>Uraian</th><th>Volume</th><th>Satuan</th><th>Tarif (Rp)</th><th class="r">Jumlah</th><th></th></tr>
   ${p.rows.map((r, i) => `<tr><td><input value="${esc(r.u)}" oninput="A.abr(${i},'u',this.value)"></td><td><input type="number" min="0" style="width:80px" value="${esc(r.q)}" oninput="A.abr(${i},'q',this.value)"></td><td><input style="width:90px" value="${esc(r.s)}" oninput="A.abr(${i},'s',this.value)"></td><td><input type="number" min="0" style="width:130px" value="${esc(r.h)}" oninput="A.abr(${i},'h',this.value)"></td><td class="r" id="abj${i}">${idr((+r.q || 0) * (+r.h || 0))}</td><td><button class="btn" onclick="A.abrd(${i})" aria-label="Hapus baris">✖</button></td></tr>`).join('')}</table></div>
@@ -155,7 +163,7 @@ function pgPerj() {
 const rpStr = n => 'Rp ' + idr(n);
 function pgHon() {
   const c = honCalc();
-  return `<div class="abf"><h3>Kuitansi</h3>${inp('hon', 'no', 'Nomor kuitansi')}${inp('hon', 'ta', 'Tahun anggaran')}${inp('hon', 'akun', 'Mata anggaran / kode akun')}${inp('hon', 'dari', 'Sudah terima dari', { ph: 'Bendahara Pengeluaran' })}
+  return `<div class="abf"><h3>Kuitansi</h3>${noBox('hon')}${inp('hon', 'ta', 'Tahun anggaran')}${inp('hon', 'akun', 'Mata anggaran / kode akun')}${inp('hon', 'dari', 'Sudah terima dari', { ph: 'Bendahara Pengeluaran' })}
   <h3>Narasumber &amp; kegiatan</h3>${inp('hon', 'nama', 'Nama narasumber')}${inp('hon', 'id', 'NIP / NIK / NPWP')}${inp('hon', 'jab', 'Jabatan / instansi')}${inp('hon', 'kegiatan', 'Nama kegiatan', { full: true })}${inp('hon', 'materi', 'Materi / topik')}${inp('hon', 'tglg', 'Tanggal kegiatan', { t: 'date' })}${inp('hon', 'tempat', 'Tempat')}
   <h3>Honorarium &amp; PPh 21</h3>${sel('hon', 'st', 'Status penerima', [['pri', 'Orang pribadi bukan ASN (tarif Pasal 17 x 50%)'], ['12', 'ASN Golongan I / II (0%)'], ['3', 'ASN Golongan III (5%)'], ['4', 'ASN Golongan IV / Pejabat Negara (15%)']])}${inp('hon', 'jp', 'Jumlah JP / jam (isi 1 bila sekali bayar)', { t: 'number' })}${inp('hon', 'tarif', 'Tarif per JP (Rp)', { t: 'number' })}${ST.hon.st === 'pri' ? inp('hon', 'cum', 'Akumulasi bruto tahun ini sebelumnya (Rp)', { t: 'number' }) : ''}</div>
   <div class="pks" style="margin-top:8px;flex-direction:column;align-items:flex-start" id="abhon">${honSum(c)}</div>
@@ -165,25 +173,95 @@ const honSum = c => `<span>Bruto: <b>${rpStr(c.bruto)}</b> · PPh 21: <b class="
 function pgRpt() {
   const r = ST.rpt;
   return `<div class="abf">${sel('rpt', 'jenis', 'Jenis daftar', [['hadir', 'Daftar hadir'], ['reg', 'Daftar registrasi peserta'], ['kmr', 'Daftar pembagian kamar hotel']])}${inp('rpt', 'kegiatan', 'Nama kegiatan', { full: true })}${inp('rpt', 'tgl', 'Hari / tanggal', { t: 'date' })}${inp('rpt', 'waktu', 'Waktu', { ph: '08.00 WIB s.d. selesai' })}${inp('rpt', 'tempat', 'Tempat')}${r.jenis === 'kmr' ? inp('rpt', 'hotel', 'Nama hotel') : ''}${inp('rpt', 'n', 'Jumlah baris (maks. 100)', { t: 'number' })}
-  <h3>Penanggung jawab (tanda tangan)</h3>${inp('rpt', 'pjJab', 'Jabatan', { ph: 'Penanggung Jawab Kegiatan' })}${inp('rpt', 'pj', 'Nama')}${inp('rpt', 'pjNip', 'NIP')}</div>${btnCetak}`;
+  <h3>Penanggung jawab (tanda tangan)</h3>${inp('rpt', 'pjJab', 'Jabatan', { ph: 'Penanggung Jawab Kegiatan' })}${inp('rpt', 'pj', 'Nama')}${inp('rpt', 'pjNip', 'NIP')}</div>${btnCetak.replace(/ <button class="btn" onclick="A.abbaru\(\)">.*?<\/button>/, '')}`;
 }
 function pgAbsen() {
   const L = absenCfg.filter(x => /^https?:\/\//i.test(x.url || ''));
   if (!L.length) return `<p class="mu">Belum ada tautan absen online. Minta admin mengisi daftar <code>absen</code> di <code>firebase-config.js</code>, contoh:<br><code>export const absen = [{ nama: "Absen Online", url: "https://..." }];</code></p>`;
   return L.map((x, i) => `<div class="spc"><div class="sph"><div><b>${esc(x.nama || 'Absen online')}</b><br><span class="code">${esc(x.url)}</span></div><div class="f"><a class="btn p" href="${esc(x.url)}" target="_blank" rel="noopener" style="text-decoration:none">🔗 Buka</a><button class="btn" onclick="A.abcp(${i})">📋 Salin tautan</button></div></div></div>`).join('') + '<p class="mu" style="font-size:12.5px">Tautan pertama otomatis dicantumkan di Daftar Hadir yang dicetak.</p>';
 }
+// ---------- nomor & register ----------
+const tahun = d => d === 'chk' ? (ST.chk.tgl || '').slice(0, 4) || String(new Date().getFullYear()) : String(ST[d].ta).trim();
+const ringkas = d => d === 'chk' ? [JNM[ST.chk.jenis], ST.chk.kegiatan].filter(Boolean).join(' - ')
+  : d === 'perj' ? [ST.perj.nama, ST.perj.tujuan, tgl(ST.perj.brkt)].filter(Boolean).join(' - ')
+    : [ST.hon.nama, ST.hon.kegiatan, tgl(ST.hon.tglg)].filter(Boolean).join(' - ');
+const kunci = d => (d === 'chk' ? ST.chk.jenis + '|' + ST.chk.kegiatan : ST[d].nama).trim().toLowerCase();
+const isian = d => { const { no, nid, tok, kunci, ...x } = ST[d]; return JSON.parse(JSON.stringify(x)); };
+const KOSONG = JSON.parse(JSON.stringify(ST));
+
+function regHtml(d) {
+  const L = REG[d];
+  if (!L) return '<p class="mu">Memuat register nomor…</p>';
+  if (typeof L === 'string') return `<p class="er">Register gagal dimuat: ${esc(L)}</p>`;
+  if (!L.length) return '<p class="mu">Belum ada nomor yang dipakai.</p>';
+  return `<div class="sc"><table><tr><th>Nomor</th><th>Keterangan</th><th>Status</th><th></th></tr>${L.map(x => `<tr><td><b>${esc(x.no)}</b></td><td>${esc(x.ket || '-')}</td><td>${x.st === 'pakai' ? '<span class="ok">Dipakai</span>' : '<span class="er">Batal (nomor tersedia)</span>'}</td><td>${x.st === 'pakai' ? `<button class="btn" onclick="A.abbuka('${x.nid}')">📂 Buka</button> <button class="btn d" onclick="A.abbatal('${x.nid}')">Batalkan</button>` : ''}</td></tr>`).join('')}</table></div>`;
+}
+async function muatReg(d) {
+  if (!nomor || !KODE[d]) return;
+  try { REG[d] = await nomor.daftar(d); } catch (e) { REG[d] = e.message; }
+  const el = $('abreg'); if (el && ST.doc === d) el.innerHTML = regHtml(d);
+}
+
+async function cetakBernomor(d, fn) {
+  if (sibuk) return;
+  const f = ST[d], th = tahun(d);
+  if (!/^\d{4}$/.test(th)) return alert('Isi tahun anggaran dengan 4 angka, mis. 2026.');
+  const sama = f.nid && f.nid.startsWith(`${d}-${th}-`);
+  if (f.nid && !sama) Object.assign(f, { no: '', nid: '', tok: '' });
+  // Nama/kegiatan berubah padahal form masih memegang nomor: minta tekan Cetak sekali lagi.
+  if (sama && f.kunci !== kunci(d) && konfirmasi !== f.nid + kunci(d)) {
+    konfirmasi = f.nid + kunci(d);
+    return alert(`Nomor ${f.no} sudah dipakai untuk dokumen lain/sebelum diubah.\n\n• Jika ini hanya perbaikan, tekan Cetak sekali lagi.\n• Jika ini dokumen baru, tekan "Dokumen baru" lalu isi kembali.`);
+  }
+  const w = bukaJendela();
+  if (!w) return;
+  sibuk = true;
+  try {
+    const r = await nomor.simpan(d, th, { ket: ringkas(d), data: isian(d) }, f);
+    Object.assign(f, r, { kunci: kunci(d) });
+    jendela = w; fn(); rd(); muatReg(d);
+  } catch (e) {
+    w.close();
+    alert('Nomor gagal diambil, dokumen belum dicetak: ' + e.message);
+  } finally { sibuk = false; }
+}
+
 const PAGES = { chk: pgChk, perj: pgPerj, hon: pgHon, rpt: pgRpt, absen: pgAbsen };
 
 function inner() {
   return `<div class="card"><h2>🧰 Alat bantu</h2><p class="mu" style="margin-top:0">Template dokumen siap cetak. Pilih dokumen, isi data seperlunya, lalu cetak atau simpan sebagai PDF.</p>
   <div class="jtg">${DOCS.map(([k, ic, t, d]) => `<button type="button" class="jtb ${ST.doc === k ? 'on' : ''}" onclick="A.abd('${k}')"><b>${ic} ${t}</b><span>${d}</span></button>`).join('')}</div></div>
-  ${ST.doc ? `<div class="card"><h2>${DOCS.find(x => x[0] === ST.doc)[1]} ${DOCS.find(x => x[0] === ST.doc)[2]}</h2>${PAGES[ST.doc]()}</div>` : ''}`;
+  ${ST.doc ? `<div class="card"><h2>${DOCS.find(x => x[0] === ST.doc)[1]} ${DOCS.find(x => x[0] === ST.doc)[2]}</h2>${PAGES[ST.doc]()}</div>${KODE[ST.doc] ? `<div class="card"><h2>🗂️ Register nomor</h2><div id="abreg">${regHtml(ST.doc)}</div></div>` : ''}` : ''}`;
 }
 const rd = () => { const e = $('abwrap'); if (e) e.innerHTML = inner(); };
 
-export function alatInit({ A, hitung, absen }) {
+export function alatInit({ A, hitung, absen, penomor }) {
+  nomor = penomor;
   hitungFn = hitung; absenCfg = absen || [];
-  A.abd = d => { ST.doc = ST.doc === d ? '' : d; rd(); };
+  A.abd = d => { ST.doc = ST.doc === d ? '' : d; rd(); muatReg(ST.doc); };
+  A.abbaru = () => {
+    const d = ST.doc, f = ST[d];
+    // Penandatangan, tahun, dan kota dipertahankan.
+    const tetap = Object.fromEntries(['ta', 'dari', 'ppk', 'ppkNip', 'bend', 'bendNip', 'kota', 'satker', 'pengaju'].filter(k => k in f).map(k => [k, f[k]]));
+    ST[d] = { ...JSON.parse(JSON.stringify(KOSONG[d])), ...tetap };
+    rd();
+  };
+  A.abbuka = nid => {
+    const d = ST.doc, x = (REG[d] || []).find(r => r.nid === nid);
+    if (!x) return;
+    ST[d] = { ...JSON.parse(JSON.stringify(KOSONG[d])), ...JSON.parse(JSON.stringify(x.data || {})), no: x.no, nid: x.nid, tok: x.tok };
+    ST[d].kunci = kunci(d);
+    rd();
+  };
+  A.abbatal = async nid => {
+    const d = ST.doc, x = (REG[d] || []).find(r => r.nid === nid);
+    if (!x || !confirm(`Batalkan nomor ${x.no}? Nomor ini akan dipakai oleh dokumen berikutnya. Lembar yang sudah tercetak harus dimusnahkan/dicoret.`)) return;
+    try {
+      await nomor.batal(nid);
+      if (ST[d].nid === nid) Object.assign(ST[d], { no: '', nid: '', tok: '' });
+      rd(); await muatReg(d);
+    } catch (e) { alert('Gagal membatalkan: ' + e.message); }
+  };
   A.abs = (g, k, v) => {
     ST[g][k] = v;
     if (g === 'perj') updPerj();
@@ -197,7 +275,12 @@ export function alatInit({ A, hitung, absen }) {
     const L = absenCfg.filter(x => /^https?:\/\//i.test(x.url || ''));
     try { await navigator.clipboard.writeText(L[i].url); alert('Tautan disalin.'); } catch (e) { prompt('Salin tautan ini:', L[i].url); }
   };
-  A.abprint = () => ({ chk: cetakChk, perj: cetakPerj, hon: cetakHon, rpt: cetakRpt }[ST.doc] || (() => { }))();
+  A.abprint = () => {
+    const d = ST.doc, fn = { chk: cetakChk, perj: cetakPerj, hon: cetakHon, rpt: cetakRpt }[d];
+    if (!fn) return;
+    if (KODE[d]) return cetakBernomor(d, fn);
+    jendela = bukaJendela(); if (jendela) fn();
+  };
   return () => `<div id="abwrap">${inner()}</div>`;
 }
 function updPerj() {

@@ -1,9 +1,10 @@
 import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import {getFirestore,runTransaction,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy,setDoc} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import {getFirestore,runTransaction,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy,setDoc,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,bendahara,superadmin,akun,DOMAIN,waAkun,pengaju,catatspby,monev} from "./firebase-config.js";
 import {hitung,JENIS,PTKP_LIST} from "./pajak.js";
-import {alatInit} from "./alat.js";
+import {alatInit} from "./alat.js?v=5";
+import {buatNomor} from "./nomor.js";
 import * as CFG from "./firebase-config.js";
 
 if(window.pdfjsLib)pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
@@ -23,7 +24,7 @@ const pjk=t=>(+t.ppn||0)+(+t.pph||0);
 const realPj=()=>{const m={};S.trx.forEach(t=>{if(t.d<=cut&&inReal(t))m[t.k]=(m[t.k]||0)+pjk(t)});return m};
 const taxTxt=t=>pjk(t)?`<br><span class="mu" style="font-size:11.5px">PPN ${rp(t.ppn)} · PPh ${rp(t.pph)}</span>`:'';
 window.A={};
-const vAlat=alatInit({A,hitung,absen:CFG.absen||[]});
+const vAlat=alatInit({A,hitung,absen:CFG.absen||[],penomor:buatNomor({db,doc,collection,query,where,getDocs,runTransaction,serverTimestamp,sid:()=>SID})});
 let dp=null;
 addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;if(user)draw()});
 const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;

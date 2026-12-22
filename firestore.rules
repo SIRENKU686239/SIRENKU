@@ -32,6 +32,16 @@ service cloud.firestore {
       allow read, write: if isPengaju() && id == 'pengaju';
     }
 
+    // Penomoran & register dokumen Alat Bantu. Tidak bisa dihapus; pembatalan hanya mengubah status.
+    match /nomor/{id} {
+      allow read: if isPengaju() || isBendahara() || isSuperadmin();
+      allow create, update: if isPengaju() && sesiAktif();
+    }
+    match /arsip/{id} {
+      allow read: if isPengaju() || isBendahara() || isSuperadmin();
+      allow create, update: if isPengaju() && sesiAktif();
+    }
+
     match /trx/{id} {
       allow read: if request.auth != null;
 
@@ -87,19 +97,29 @@ service cloud.firestore {
       allow write: if isBendahara();
     }
 
-    // Timeline kegiatan (bulan pelaksanaan): ditetapkan/diubah akun Monev.
-    // Perubahan hanya boleh di dalam triwulan yang sama dengan bulan awal (bln0) dan tahun yang sama.
-    function qTl(b)  { return b.matches('^[0-9]{4}-0[123]$') ? 1 : (b.matches('^[0-9]{4}-0[456]$') ? 2 : (b.matches('^[0-9]{4}-0[789]$') ? 3 : 4)); }
+    // Timeline kegiatan = rentang bulan: bln (mulai) s.d. bln2 (selesai; bila kosong = bln).
+    // bln0/bln02 = rentang awal (tidak boleh diubah). Perubahan hanya di dalam jendela triwulan:
+    // dari awal triwulan bln0 sampai akhir triwulan bln02, tahun yang sama, dan mulai <= selesai.
+    function qTl(b)   { return b.matches('^[0-9]{4}-0[123]$') ? 1 : (b.matches('^[0-9]{4}-0[456]$') ? 2 : (b.matches('^[0-9]{4}-0[789]$') ? 3 : 4)); }
     function blnOk(b) { return b is string && b.matches('^[0-9]{4}-(0[1-9]|1[0-2])$'); }
+    function thn(b)   { return b.split('-')[0]; }
+    function akhir(d)  { return d.get('bln2', d.bln); }
     match /timeline/{id} {
       allow read: if request.auth != null;
       allow create: if isMonev() && blnOk(request.resource.data.get('bln', ''))
-        && request.resource.data.bln == request.resource.data.get('bln0', '');
+        && blnOk(akhir(request.resource.data))
+        && thn(akhir(request.resource.data)) == thn(request.resource.data.bln)
+        && akhir(request.resource.data) >= request.resource.data.bln
+        && request.resource.data.get('bln0', '') == request.resource.data.bln
+        && request.resource.data.get('bln02', request.resource.data.get('bln0', '')) == akhir(request.resource.data);
       allow update: if isMonev()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bln', 'log', 'by', 'ts'])
-        && blnOk(request.resource.data.bln)
-        && request.resource.data.bln.split('-')[0] == resource.data.bln0.split('-')[0]
-        && qTl(request.resource.data.bln) == qTl(resource.data.bln0);
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['bln', 'bln2', 'log', 'by', 'ts'])
+        && blnOk(request.resource.data.bln) && blnOk(akhir(request.resource.data))
+        && akhir(request.resource.data) >= request.resource.data.bln
+        && thn(request.resource.data.bln) == thn(resource.data.bln0)
+        && thn(akhir(request.resource.data)) == thn(resource.data.bln0)
+        && qTl(request.resource.data.bln) >= qTl(resource.data.bln0)
+        && qTl(akhir(request.resource.data)) <= qTl(resource.data.get('bln02', resource.data.bln0));
       allow delete: if isSuperadmin();
     }
 
