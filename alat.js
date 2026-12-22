@@ -55,6 +55,40 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #000;padding:4p
 .sp{height:62px;display:flex;align-items:center;justify-content:center}.mt{display:inline-block;border:1px dashed #000;padding:6px 10px;font-size:9pt}.bx{display:inline-block;width:11px;height:11px;border:1px solid #000;vertical-align:-1px}
 .pb{page-break-before:always}.kop{border-bottom:3px double #000;padding-bottom:6px;margin-bottom:10px}small{font-size:9pt}`;
 
+// Satker: dibaca dari data anggaran. Kab. Lingga/Karimun/Natuna/Anambas berada di bawah satker provinsi, jadi ditulis
+// "<kode satker> Provinsi Kepulauan Riau - <kode sub komponen> Kabupaten <nama>".
+const KAB = ['Lingga', 'Karimun', 'Natuna', 'Anambas'];
+const KODE_KAB = { Lingga: 'AA', Karimun: '', Natuna: '', Anambas: '' }; // cadangan bila kode tidak ditemukan di data
+const PROV_KODE = '686239';
+let dataItem = () => [], namaSat = () => '';
+export function daftarSatker(items, satOf) {
+  const sat = new Map(), sub = {};
+  let prov = { kode: PROV_KODE, nama: 'Provinsi Kepulauan Riau' };
+  items.forEach(i => {
+    const kode = (/^\s*(\d{6})/.exec(i.L?.sk || '') || /^(\d{6})\./.exec(i.k) || [])[1], nama = satOf(i);
+    if (kode && i.L?.sk) {
+      sat.set(kode, nama);
+      if (/provinsi/i.test(nama)) prov = { kode, nama };
+    }
+    const kab = KAB.find(n => new RegExp('\\b' + n + '\\b', 'i').test(i.L?.sb || ''));
+    const sb = (/\.\d{3}\.([A-Z]{1,2})\.\d{6}$/.exec(i.k) || [])[1];
+    if (kab && sb) { (sub[kab] ||= {})[sb] = (sub[kab][sb] || 0) + 1; }
+  });
+  sat.delete(prov.kode);
+  const induk = `${prov.kode} ${prov.nama}`;
+  return [induk,
+    ...KAB.map(n => {
+      const kode = Object.entries(sub[n] || {}).sort((a, b) => b[1] - a[1])[0]?.[0] || KODE_KAB[n];
+      return `${induk} - ${kode ? kode + ' ' : ''}Kabupaten ${n}`;
+    }),
+    ...[...sat].sort((a, b) => a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`)];
+}
+function pilihSatker() {
+  const v = ST.chk.satker, L = daftarSatker(dataItem(), namaSat);
+  if (v && !L.includes(v)) L.push(v);
+  return sel('chk', 'satker', 'Satuan kerja', [['', '— Pilih satuan kerja —'], ...L.map(x => [esc(x), esc(x)])]);
+}
+
 let jendela = null, nomor = null, sibuk = false, konfirmasi = '', REG = {};
 const bukaJendela = () => {
   const w = window.open('', '_blank');
@@ -142,12 +176,12 @@ function cetakRpt() {
 // ---------- tampilan ----------
 const DOCS = [['chk', '✅', 'Lembar Check list Verifikasi', 'Kelengkapan dokumen SPJ'], ['perj', '✈️', 'Kuitansi Perjalanan Dinas', 'Kuitansi + rincian biaya'], ['hon', '🎤', 'Kuitansi Honor Narasumber', 'PPh 21 dihitung otomatis'], ['rpt', '📋', 'Daftar Rapat / Kegiatan', 'Daftar hadir, registrasi, kamar hotel'], ['absen', '🔗', 'Link Absen Online', 'Tautan absensi kegiatan']];
 const inp = (g, k, l, o = {}) => `<label style="${o.full ? 'grid-column:1/-1' : ''}">${l}<input type="${o.t || 'text'}" ${o.t === 'number' ? 'min="0" inputmode="numeric"' : ''} value="${esc(ST[g][k])}" placeholder="${esc(o.ph || '')}" oninput="A.abs('${g}','${k}',this.value)"></label>`;
-const sel = (g, k, l, opts) => `<label>${l}<select onchange="A.abss('${g}','${k}',this.value)">${opts.map(([v, t]) => `<option value="${v}" ${ST[g][k] === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+const sel = (g, k, l, opts) => `<label>${l}<select onchange="A.abss('${g}','${k}',this.value)">${opts.map(([v, t]) => `<option value="${v}" ${esc(ST[g][k]) === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
 const noBox = g => `<label>Nomor (otomatis)<input readonly value="${esc(ST[g].no || '')}" placeholder="Diberikan saat dicetak"></label>`;
 const btnCetak = '<div style="margin-top:12px"><button class="btn p" onclick="A.abprint()">🖨️ Cetak / simpan PDF</button> <button class="btn" onclick="A.abbaru()">📄 Dokumen baru</button> <span class="mu" style="font-size:12.5px">Kolom yang dikosongkan akan dicetak sebagai garis isian.</span></div>';
 
 function pgChk() {
-  return `<div class="abf">${noBox('chk')}${sel('chk', 'jenis', 'Jenis dokumen', Object.entries(JNM))}${inp('chk', 'kegiatan', 'Kegiatan / keperluan')}${inp('chk', 'satker', 'Satuan kerja')}${inp('chk', 'tgl', 'Tanggal pengajuan', { t: 'date' })}${inp('chk', 'nilai', 'Nilai tanpa pajak (Rp)', { t: 'number' })}${inp('chk', 'pengaju', 'Nama pengaju')}
+  return `<div class="abf">${noBox('chk')}${sel('chk', 'jenis', 'Jenis dokumen', Object.entries(JNM))}${inp('chk', 'kegiatan', 'Kegiatan / keperluan')}${pilihSatker()}${inp('chk', 'tgl', 'Tanggal pengajuan', { t: 'date' })}${inp('chk', 'nilai', 'Nilai tanpa pajak (Rp)', { t: 'number' })}${inp('chk', 'pengaju', 'Nama pengaju')}
   <label style="grid-column:1/-1">Dokumen tambahan (satu per baris, opsional)<textarea rows="3" oninput="A.abs('chk','tambahan',this.value)">${esc(ST.chk.tambahan)}</textarea></label></div>${btnCetak}`;
 }
 function pgPerj() {
@@ -235,7 +269,9 @@ function inner() {
 }
 const rd = () => { const e = $('abwrap'); if (e) e.innerHTML = inner(); };
 
-export function alatInit({ A, hitung, absen, penomor }) {
+export function alatInit({ A, hitung, absen, penomor, items, satOf }) {
+  if (items) dataItem = items;
+  if (satOf) namaSat = satOf;
   nomor = penomor;
   hitungFn = hitung; absenCfg = absen || [];
   A.abd = d => { ST.doc = ST.doc === d ? '' : d; rd(); muatReg(ST.doc); };
