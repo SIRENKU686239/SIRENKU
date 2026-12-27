@@ -3,7 +3,7 @@ import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,signOut} from "htt
 import {getFirestore,runTransaction,collection,doc,onSnapshot,addDoc,updateDoc,deleteDoc,writeBatch,getDocs,serverTimestamp,query,orderBy,setDoc,where} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import {firebaseConfig,bendahara,superadmin,akun,DOMAIN,waAkun,pengaju,catatspby,monev} from "./firebase-config.js";
 import {hitung,JENIS,PTKP_LIST} from "./pajak.js";
-import {alatInit} from "./alat.js?v=6";
+import {alatInit} from "./alat.js?v=10";
 import {buatNomor} from "./nomor.js";
 import * as CFG from "./firebase-config.js";
 
